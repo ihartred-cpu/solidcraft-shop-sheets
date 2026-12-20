@@ -7,3 +7,4 @@
 # SolidCraft lock files beside an open design
 .~*.lock
 /_to_delete/
+/backup

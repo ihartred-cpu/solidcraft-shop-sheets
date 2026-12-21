@@ -1,0 +1,19 @@
+{
+  "entry": "export-pdf",
+  "design": "kitchen.sc",
+  "params": {},
+  "grants": {
+    "folders": [
+      {
+        "name": "shop",
+        "read": true,
+        "write": true,
+        "from": "shop"
+      }
+    ]
+  },
+  "expect": {
+    "error": "any",
+    "message": "run Job info first"
+  }
+}

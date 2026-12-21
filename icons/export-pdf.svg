@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Export PDF</title>
+  <path d="M12 6L40 6L52 18L52 58L12 58Z" fill="#ffffff" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M40 6L40 18L52 18" fill="#e2e8ef" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M18 24L36 24M18 31L42 31M18 38L30 38" fill="none" stroke="#8e9faf" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M16 44L48 44L48 54L16 54Z" fill="#236ead" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M22 51L22 47L25 47L25 49L22 49M29 51L29 47L31 47L33 49L31 51Z M37 51L37 47L41 47M37 49L40 49" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

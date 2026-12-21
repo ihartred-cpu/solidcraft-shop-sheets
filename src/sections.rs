@@ -186,10 +186,12 @@ pub fn sections(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, Str
     }
     let drawing = crate::sheet::open_drawing(run)?;
     let sheets = drawing["sheets"].as_array().cloned().unwrap_or_default();
-    let name = shop.section_sheet.clone();
-    if sheets.iter().any(|s| s["name"] == name.as_str()) {
-        return Err(format!("the drawing already has a sheet `{name}`: delete it to draw the sections again"));
+    if let Some(old) = crate::sheet::has_sheet(&sheets, &shop.section_sheet) {
+        return Err(format!("the drawing already has a sheet `{old}`: delete it to draw the sections again"));
     }
+    // numbered on from the sheets before: 1.0 PLAN, 1.1 ELEVATIONS, then 1.2 SECTIONS
+    let first_number = crate::sheet::next_number(&sheets);
+    let name = format!("{} {}", crate::sheet::number_text(first_number), crate::sheet::words(&shop.section_sheet));
     // the sections take the paper of the drawing's first sheet (its plan), not of the last one,
     // which may be a letter-size assembly sheet
     let first = sheets.first().ok_or("the open drawing has no sheet")?;
@@ -212,13 +214,19 @@ pub fn sections(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, Str
         format!("a section does not fit this drawing's sheet at {}: use a larger sheet, or set sections.smallest in shop.json",
             fmt::arch_scale(smallest, &shop.units))
     })?;
+    let numbers: Vec<String> = (0..pages.len())
+        .map(|p| crate::sheet::number_text((first_number.0, first_number.1 + p as u32)))
+        .collect();
     let names: Vec<String> = (0..pages.len())
-        .map(|p| if p == 0 { name.clone() } else { format!("{name} {}", p + 1) })
+        .map(|p| format!("{} {}", numbers[p], crate::sheet::words(&shop.section_sheet)))
         .collect();
     if let Some(n) = names.iter().find(|n| sheets.iter().any(|s| s["name"] == n.as_str())) {
         return Err(format!("the drawing already has a sheet `{n}`: delete it to draw the sections again"));
     }
     let key_start = fmt::scale_n(&shop.elevation_scale).unwrap_or(16.0);
+    let plan_view = crate::keys::plan_view(&drawing, run)?;
+    let (key, arrow) = crate::keys::symbols(&drawing, run)?;
+    let mut tagged = Vec::new();
     let mut drawn = Vec::new();
     let mut made = Vec::new();
     let mut scales = Vec::new();
@@ -239,6 +247,7 @@ pub fn sections(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, Str
             .as_str()
             .ok_or("drawing.sheet.add gave no sheet id")?
             .to_string();
+        run("drawing.note.add", crate::sheet::number_note(shop, &sheet, &numbers[p]))?;
         let mut next = 0;
         for (j, &k) in keyed.iter().enumerate() {
             let wall = &ws[k];
@@ -272,6 +281,16 @@ pub fn sections(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, Str
                     "content": caption(&l, cut)}))?;
                 run("drawing.note.add", json!({"anchor": {"sheet": sheet}, "at": [foot[0], round(foot[1] - 6.0)],
                     "align": "left", "cap_mm": 2.5, "content": format!("SCALE: {}", fmt::arch_scale(n, &shop.units))}))?;
+                // keyed on the plan: its letter and sheet in front of the cabinet it cuts, the
+                // arrow looking the way the section does
+                let mut placements = Vec::new();
+                if let Some(pv) = &plan_view {
+                    let r = right_of(wall.front);
+                    let spot = crate::keys::spot(&l, &wall.occurrences, wall.front, r, cut.at, 9.0 * pv.n);
+                    let steps = crate::keys::on_plan(pv, &key, &arrow, spot, r, &letter, &numbers[p]);
+                    placements = crate::keys::place(run, steps)?;
+                }
+                tagged.push(json!({"view": sid, "key": letter, "sheet": numbers[p], "wall": wall.name, "plan": placements}));
                 drawn.push(json!({"section": letter, "wall": wall.name, "cabinets": caption(&l, cut), "view": sid, "sheet": names[p]}));
                 next += 1;
             }
@@ -280,11 +299,18 @@ pub fn sections(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, Str
         scales.push(n);
         key_scales.push(kn);
     }
+    let mut record = crate::sheet::meta(&drawing);
+    record["sections"] = json!(tagged);
+    run("drawing.properties.set", json!({"values": {crate::sheet::META: record}}))?;
     // the smallest scale any page uses, as one sheet's run reported it before
     let n = scales.iter().cloned().fold(0.0, f64::max);
     let kn = key_scales.iter().cloned().fold(0.0, f64::max);
-    Ok(json!({"sheet": made[0]["sheet"], "name": name, "scale": format!("1:{n}"), "key_scale": format!("1:{kn}"),
-        "sheets": made, "sections": drawn}))
+    let mut out = json!({"sheet": made[0]["sheet"], "name": name, "scale": format!("1:{n}"), "key_scale": format!("1:{kn}"),
+        "sheets": made, "sections": drawn});
+    if plan_view.is_none() {
+        out["note"] = json!("no plan view yet, so the sections aren't keyed on the plan: run Plan + schedule first next time");
+    }
+    Ok(out)
 }
 
 /// The sections split into pages, in order: each page's scale (the largest from `start` that
@@ -419,10 +445,16 @@ mod tests {
                 "component.metadata" => md.get(args["component"].as_str().unwrap()).cloned().unwrap_or(json!({})),
                 "drawing.list" => json!({"drawings": [{"id": "d", "open": true}]}),
                 "drawing.inspect" => json!({"id": "d", "units": {"fixed": {"unit": "in"}},
-                    "sheets": [{"id": "s1", "name": "1.0 PLAN", "size_mm": [914.4, 609.6]}]}),
+                    "sheets": [{"id": "s1", "name": "1.0 PLAN", "size_mm": [914.4, 609.6], "views": [{"id": "p", "kind": "base"}]},
+                        {"id": "s2", "name": "1.1 ELEVATIONS", "size_mm": [914.4, 609.6]}]}),
                 "drawing.sheet.add" => json!({"sheet": "s3"}),
                 "drawing.view.base" => json!({"view": "k"}),
+                "drawing.view.inspect" if args["view"] == "p" => json!({"direction": {"named": "top", "direction": [0, 0, -1],
+                    "origin": [0, 0, 0], "x": [1, 0, 0], "y": [0, 1, 0]}, "settings": {"scale": {"value": "1:12"}},
+                    "extents": {"min": [-914.4, -1376.3625], "max": [2590.8, 300.0375]}}),
                 "drawing.view.inspect" => json!({"direction": {"origin": [0, 0, 0], "x": [1, 0, 0], "y": [0, 0, 1]}}),
+                "drawing.symbol.define" => json!({"symbol": "sym"}),
+                "drawing.symbol.place" => json!({"placement": "t"}),
                 "drawing.view.section" => {
                     letters += 1;
                     json!({"view": format!("v{letters}"), "letter": ((b'A' + letters - 1) as char).to_string()})
@@ -431,7 +463,15 @@ mod tests {
             })
         };
         let out = sections(&json!({}), &shop(), &mut run).unwrap();
-        assert_eq!(out["name"], "3.0 SECTIONS");
+        assert_eq!(out["name"], "1.2 SECTIONS");
+        // keyed on the plan: the sink's section (D) in front of the back wall, looking right
+        let tags: Vec<&Value> = seen.iter().filter(|(c, _)| c == "drawing.symbol.place").map(|(_, a)| a).collect();
+        assert_eq!(tags.len(), 10);
+        assert_eq!(tags[6]["answers"], json!({"View": "D", "Sheet": "1.2"}));
+        assert_eq!(tags[7]["angle"], 0.0);
+        // the right wall's section looks along that wall, down the paper
+        assert_eq!(tags[9]["angle"], -90.0);
+        assert!(seen.iter().any(|(c, a)| c == "drawing.note.add" && a["content"] == "1.2"));
         assert_eq!(out["sections"].as_array().unwrap().len(), 5);
         assert_eq!(out["sections"][3]["cabinets"], "CAB 4, (7)");
         // each section is moved to its place at the section scale, without the app's metric scale
@@ -461,7 +501,7 @@ mod tests {
                 "inspect.measure" => measure.clone(),
                 "component.metadata" => md.get(args["component"].as_str().unwrap()).cloned().unwrap_or(json!({})),
                 "drawing.list" => json!({"drawings": [{"id": "d", "open": true}]}),
-                "drawing.inspect" => json!({"sheets": [{"id": "s3", "name": "3.0 SECTIONS", "size_mm": [914.4, 609.6]}]}),
+                "drawing.inspect" => json!({"sheets": [{"id": "s3", "name": "1.2 SECTIONS", "size_mm": [914.4, 609.6]}]}),
                 _ => json!({}),
             })
         };

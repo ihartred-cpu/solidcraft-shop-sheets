@@ -487,8 +487,10 @@ pub fn annotate(l: &Layout, shop: &Shop, view: &str, sheet: &str, n: f64, bounda
                 _ => {
                     out.push(("drawing.dimension.add", json!({"view": view, "offset_mm": side * 10.0,
                         "kind": {"chain": {"points": points.iter().map(corner).collect::<Vec<_>>(), "direction": direction}}})));
+                    // the run's overall is the wall it fills: a site measure
                     out.push(("drawing.dimension.add", json!({"view": view, "offset_mm": side * 20.0,
-                        "kind": {"linear": {"a": corner(&points[0]), "b": corner(points.last().unwrap()), "direction": direction}}})));
+                        "kind": {"linear": {"a": corner(&points[0]), "b": corner(points.last().unwrap()), "direction": direction}},
+                        "override_text": crate::elevations::VERIFY})));
                 }
             }
         }

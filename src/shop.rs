@@ -63,6 +63,9 @@ pub struct Shop {
     pub section_scale: String,
     /// The smallest a section may be drawn (S-003: 1-1/2" = 1'-0"); past it, more sheets.
     pub section_smallest: String,
+    /// The ceiling's height above the floor, as a form takes it (`96`, `8'-0"`), for the
+    /// elevations' ceiling call-out; empty for none.
+    pub ceiling: String,
 }
 
 /// The words for each kind of cabinet, as the plan and schedule write them.
@@ -191,6 +194,7 @@ impl Shop {
             section_sheet: text(&v["sections"], "sheet", "3.0 SECTIONS"),
             section_scale: text(&v["sections"], "scale", "1:8"),
             section_smallest: text(&v["sections"], "smallest", "1:8"),
+            ceiling: text(&v["elevations"], "ceiling", ""),
         })
     }
 

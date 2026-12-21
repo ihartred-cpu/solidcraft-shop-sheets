@@ -1,0 +1,22 @@
+{
+  "entry": "release-check",
+  "design": "kitchen.sc",
+  "params": {},
+  "grants": {
+    "folders": [
+      {
+        "name": "shop",
+        "read": true,
+        "write": true,
+        "from": "shop"
+      }
+    ]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "todo": 7
+      }
+    }
+  }
+}

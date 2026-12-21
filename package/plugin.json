@@ -1,8 +1,8 @@
 {
   "id": "shop-sheets",
   "name": "Shop Sheets",
-  "version": "0.6.1",
-  "description": "Shop drawings on your own title block: job info, a numbered plan with a cabinet schedule, wall elevations, cabinet sections, assembly sheets, and report groups (cut lists, door and drawer lists, hardware, optimizer CSVs).",
+  "version": "0.7.0",
+  "description": "Shop drawings on your own title block: job info, a numbered plan and schedule, elevations and sections keyed to the plan, assembly sheets, reports, a PDF named for the job, and a release check.",
   "capabilities": [
     "commands@0.2"
   ],
@@ -20,7 +20,9 @@
           "elevations",
           "assembly",
           "sections",
-          "reports"
+          "reports",
+          "export-pdf",
+          "release-check"
         ]
       }
     ],
@@ -47,7 +49,12 @@
       "model.edges",
       "drawing.view.section",
       "drawing.view.edit",
-      "drawing.view.inspect"
+      "drawing.view.inspect",
+      "drawing.symbol.define",
+      "drawing.symbol.place",
+      "drawing.dimension.inspect",
+      "drawing.check",
+      "drawing.export"
     ],
     "entries": [
       {
@@ -74,7 +81,8 @@
             "job": {
               "type": "string",
               "title": "Job No.",
-              "default": ""
+              "default": "",
+              "description": "1421, or 1421-A with the area letter"
             },
             "area": {
               "type": "string",
@@ -82,10 +90,17 @@
               "default": "",
               "description": "Kitchen, Master bath..."
             },
+            "letter": {
+              "type": "string",
+              "title": "Area letter",
+              "default": "",
+              "description": "A, B, C... one per room, in the order the job's areas are drawn. Empty: from a job typed as 1421-A."
+            },
             "sheet_number": {
               "type": "string",
               "title": "Sheet",
-              "default": "1.0"
+              "default": "1.0",
+              "description": "The plan's number, X.0: the sheets drawn after it follow on (X.1, X.2...)."
             },
             "client_name": {
               "type": "string",
@@ -186,6 +201,18 @@
               "type": "boolean",
               "title": "Dimensions",
               "default": true
+            },
+            "verify": {
+              "type": "boolean",
+              "title": "Flag VERIFY",
+              "default": true,
+              "description": "Each run's overall width and each opening between cabinets read VERIFY: site measures, not drawn sizes."
+            },
+            "ceiling": {
+              "type": "string",
+              "title": "Ceiling height",
+              "default": "",
+              "description": "Above the floor, as 96 or 8'-0\": called out with the gap above the cabinets, flagged VERIFY. Empty: the shop's (shop.json elevations.ceiling), else none."
             }
           }
         }
@@ -312,6 +339,60 @@
               "description": "All: the whole job. Selected: only the cabinets selected in the model (Ctrl for several)."
             }
           }
+        }
+      },
+      {
+        "name": "export-pdf",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Export PDF"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Export PDF"
+          }
+        ],
+        "input_schema": {
+          "x-solidcraft-icon": "icons/export-pdf.svg",
+          "type": "object",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-preview": false,
+          "properties": {
+            "set": {
+              "type": "string",
+              "title": "Name it for",
+              "enum": [
+                "area",
+                "whole job"
+              ],
+              "default": "area",
+              "description": "Area: 1421A_Kitchen.pdf, from Job info. Whole job: the client's last name, Butler_Set.pdf. Every sheet not left out of printing goes in, into the shop folder's exports/."
+            }
+          }
+        }
+      },
+      {
+        "name": "release-check",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Release check"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Release check"
+          }
+        ],
+        "input_schema": {
+          "x-solidcraft-icon": "icons/release-check.svg",
+          "type": "object",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-preview": false,
+          "description": "Runs the shop drawing standard's release checklist over the open drawing and writes it to the shop folder's checks/.",
+          "properties": {}
         }
       }
     ],

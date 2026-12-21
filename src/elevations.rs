@@ -95,7 +95,7 @@ fn at((occ, p): &(u64, [f64; 3])) -> Value {
 /// run's above, and the heights on its right. `right` is where the heights' line goes on the
 /// sheet (paper mm), clear of the view: an offset alone puts a chain of several points over
 /// the cabinets.
-pub fn dimensions(l: &Layout, w: &Wall, view: &str, right: Option<[f64; 2]>) -> Vec<Value> {
+pub fn dimensions(l: &Layout, w: &Wall, view: &str, right: Option<[f64; 2]>, verify: bool) -> Vec<Value> {
     let mut out = Vec::new();
     let mut run_dims = |k: usize, top: bool| {
         let p = chain_at(l, &l.runs[k], top);
@@ -107,8 +107,13 @@ pub fn dimensions(l: &Layout, w: &Wall, view: &str, right: Option<[f64; 2]>) -> 
             _ => {
                 out.push(json!({"view": view, "offset_mm": side * 10.0,
                     "kind": {"chain": {"points": p.iter().map(at).collect::<Vec<_>>(), "direction": "horizontal"}}}));
-                out.push(json!({"view": view, "offset_mm": side * 20.0,
-                    "kind": {"linear": {"a": at(&p[0]), "b": at(p.last().unwrap()), "direction": "horizontal"}}}));
+                let mut overall = json!({"view": view, "offset_mm": side * 20.0,
+                    "kind": {"linear": {"a": at(&p[0]), "b": at(p.last().unwrap()), "direction": "horizontal"}}});
+                // the run's overall is the wall it fills: a site measure
+                if verify {
+                    overall["override_text"] = json!(VERIFY);
+                }
+                out.push(overall);
             }
         }
     };
@@ -135,6 +140,12 @@ pub fn dimensions(l: &Layout, w: &Wall, view: &str, right: Option<[f64; 2]>) -> 
                     ups.push((c.occurrence, p));
                 }
             }
+            // a base's toe kick has a height of its own, apart from the case's
+            if Some(k) == w.base {
+                if let Some(p) = toe_top(c, r) {
+                    ups.push((c.occurrence, p));
+                }
+            }
         }
     }
     ups.sort_by(|a, b| a.1[2].total_cmp(&b.1[2]));
@@ -151,6 +162,71 @@ pub fn dimensions(l: &Layout, w: &Wall, view: &str, right: Option<[f64; 2]>) -> 
         });
     }
     out
+}
+
+/// What a site-measured dimension reads: its value, flagged.
+pub const VERIFY: &str = "{value} VERIFY";
+
+/// The top of a cabinet's toe kick at its far end: a corner on its plinth or kick board.
+fn toe_top(c: &Cabinet, r: [f64; 2]) -> Option<[f64; 3]> {
+    let kick: Vec<(String, Box3)> = (c.bodies.iter())
+        .filter(|(n, _)| crate::assembly::is_kick(n.strip_prefix(&*c.name).unwrap_or(n).trim()))
+        .cloned()
+        .collect();
+    let lowest = union(c.bodies.iter().map(|(_, b)| *b))?[0][2];
+    let top = union(kick.iter().map(|(_, b)| *b))?[1][2];
+    // a kick that is the whole cabinet's height is no toe kick
+    if top - lowest < 10.0 || kick.is_empty() {
+        return None;
+    }
+    let mut k = c.clone();
+    k.bodies = kick;
+    end_at(&k, r, 1.0, true)
+}
+
+/// The openings in a wall's base run (a range, a dishwasher, a fridge: a gap between two
+/// cabinets), each flagged VERIFY under its width in the chain: notes on the view, at 1:`n`.
+pub fn openings(l: &Layout, w: &Wall, view: &str, n: f64) -> Vec<Value> {
+    let (Some(k), Some(e)) = (w.base, extent(l, w)) else { return Vec::new() };
+    let r = right_of(w.front);
+    let centre = [(e[0][0] + e[1][0]) / 2.0, (e[0][1] + e[1][1]) / 2.0];
+    let span = |i: usize| {
+        let b = union(l.cabinets[i].bodies.iter().map(|(_, x)| *x))?;
+        let v: Vec<f64> = [b[0][0], b[1][0]].iter().flat_map(|&x| [b[0][1], b[1][1]].map(|y| dot([x, y], r))).collect();
+        Some([v.iter().cloned().fold(f64::MAX, f64::min), v.iter().cloned().fold(f64::MIN, f64::max)])
+    };
+    let spans: Vec<[f64; 2]> = l.runs[k].cabinets.iter().filter_map(|&i| span(i)).collect();
+    let mut out = Vec::new();
+    for pair in spans.windows(2) {
+        let (a, b) = (pair[0][1], pair[1][0]);
+        if b - a > 1.0 {
+            let x = ((a + b) / 2.0 - centre[0]) / n;
+            // under the chain's numbers, which stand 10 mm under the floor line
+            let y = (e[0][1] - centre[1]) / n - 16.0;
+            out.push(json!({"anchor": {"view": view}, "at": [round(x), round(y)], "cap_mm": 2.5, "align": "centre",
+                "content": "OPENING VERIFY"}));
+        }
+    }
+    out
+}
+
+/// The ceiling, when the form gives its height (the model has none): its height flagged
+/// VERIFY and the gap above the wall's tallest cabinet, called out on their own at the view's
+/// right, level with it. `ceiling` is model mm above the floor.
+pub fn ceiling(l: &Layout, w: &Wall, view: &str, n: f64, ceiling: f64, shop: &Shop) -> Vec<Value> {
+    let Some(e) = extent(l, w) else { return Vec::new() };
+    let centre = [(e[0][0] + e[1][0]) / 2.0, (e[0][1] + e[1][1]) / 2.0];
+    let floor = e[0][1];
+    let top = e[1][1];
+    let len = |mm: f64| fmt::length(mm, "mm", &shop.units, shop.fraction);
+    let x = (e[1][0] - centre[0]) / n + 4.0;
+    let y = (floor + ceiling - centre[1]) / n;
+    vec![
+        json!({"anchor": {"view": view}, "at": [round(x), round(y + 2.0)], "cap_mm": 2.5, "align": "left",
+            "content": format!("CEILING {} A.F.F. VERIFY", len(ceiling))}),
+        json!({"anchor": {"view": view}, "at": [round(x), round(y - 3.0)], "cap_mm": 2.5, "align": "left",
+            "content": format!("{} GAP TO CEILING", len(floor + ceiling - top))}),
+    ]
 }
 
 /// Each cabinet's plan number on its front, on the view (paper mm from the view's centre at
@@ -226,12 +302,18 @@ pub fn elevations(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, S
     if ws.is_empty() {
         return Err("the design has no Woodwork cabinets to draw".into());
     }
+    let ceiling_mm = match params["ceiling"].as_str() {
+        Some(t) if !t.trim().is_empty() => fmt::parse_length(t, &shop.units).map_err(|e| format!("ceiling: {e}"))?,
+        _ => fmt::parse_length(&shop.ceiling, &shop.units).map_err(|e| format!("shop.json elevations.ceiling: {e}"))?,
+    };
     let drawing = crate::sheet::open_drawing(run)?;
     let sheets = drawing["sheets"].as_array().cloned().unwrap_or_default();
-    let name = shop.elevation_sheet.clone();
-    if sheets.iter().any(|s| s["name"] == name.as_str()) {
-        return Err(format!("the drawing already has a sheet `{name}`: delete it to draw the elevations again"));
+    if let Some(old) = crate::sheet::has_sheet(&sheets, &shop.elevation_sheet) {
+        return Err(format!("the drawing already has a sheet `{old}`: delete it to draw the elevations again"));
     }
+    // numbered on from the plan: 1.0 PLAN, then 1.1 ELEVATIONS
+    let number = crate::sheet::number_text(crate::sheet::next_number(&sheets));
+    let name = format!("{number} {}", crate::sheet::words(&shop.elevation_sheet));
     let last = sheets.last().ok_or("the open drawing has no sheet")?;
     let size = [last["size_mm"][0].as_f64().unwrap_or(914.4), last["size_mm"][1].as_f64().unwrap_or(609.6)];
     let start = match params["scale"].as_str() {
@@ -243,16 +325,22 @@ pub fn elevations(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, S
         .map(|w| extent(&l, w).map_or([1000.0, 1000.0], |e| [e[1][0] - e[0][0], e[1][1] - e[0][1]]))
         .collect();
     let (n, centres) = lay_out(&sizes, size, start);
+    let plan_view = crate::keys::plan_view(&drawing, run)?;
+    let (key, arrow) = crate::keys::symbols(&drawing, run)?;
     let sheet = run("drawing.sheet.add", json!({"name": name}))?["sheet"]
         .as_str()
         .ok_or("drawing.sheet.add gave no sheet id")?
         .to_string();
+    run("drawing.note.add", crate::sheet::number_note(shop, &sheet, &number))?;
     let dims = params["dimensions"].as_bool().unwrap_or(true);
+    let verify = params["verify"].as_bool().unwrap_or(true);
     let fractions = shop.units == "in"
         && drawing["units"]["fixed"]["unit"] == "in"
         && [2, 4, 8, 16, 32, 64].contains(&shop.fraction);
     let mut drawn = Vec::new();
-    for (w, (centre, s)) in ws.iter().zip(centres.iter().zip(&sizes)) {
+    let mut keyed = Vec::new();
+    for (k, (w, (centre, s))) in ws.iter().zip(centres.iter().zip(&sizes)).enumerate() {
+        let tag = (k + 1).to_string();
         let mut args = json!({"sheet": sheet, "view": view_for(w.front), "scale": format!("1:{n}"),
             "position_mm": [round(centre[0]), round(centre[1])],
             "source": {"occurrences": w.occurrences.iter().map(|o| json!([o])).collect::<Vec<_>>()}});
@@ -268,23 +356,53 @@ pub fn elevations(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, S
             let right = view["boundary_mm"]["max"][0].as_f64().zip(view["boundary_mm"]["min"][1].as_f64())
                 .zip(view["boundary_mm"]["max"][1].as_f64())
                 .map(|((x, y0), y1)| [x + 12.0, (y0 + y1) / 2.0]);
-            for mut d in dimensions(&l, w, &vid, right) {
+            for mut d in dimensions(&l, w, &vid, right, verify) {
                 if fractions {
                     d["length_format"] = json!("fractional_inch");
                     d["fraction_denominator"] = json!(shop.fraction);
                 }
                 run("drawing.dimension.add", d)?;
             }
+            if verify {
+                for note in openings(&l, w, &vid, n) {
+                    run("drawing.note.add", note)?;
+                }
+            }
         }
-        // its name and scale under it, clear of the dimensions below
+        if let Some(c) = ceiling_mm {
+            for note in ceiling(&l, w, &vid, n, c, shop) {
+                run("drawing.note.add", note)?;
+            }
+        }
+        // its tag, name and scale under it, clear of the dimensions below
         let under = [round(centre[0] - s[0] / n / 2.0), round(centre[1] - s[1] / n / 2.0 - 32.0)];
-        run("drawing.note.add", json!({"anchor": {"sheet": sheet}, "at": under, "align": "left", "cap_mm": 5.0,
+        run("drawing.symbol.place", json!({"symbol": key, "anchor": {"sheet": sheet},
+            "at": [round(under[0] + 7.0), round(under[1] - 1.5)], "answers": {"View": tag, "Sheet": number}}))?;
+        run("drawing.note.add", json!({"anchor": {"sheet": sheet}, "at": [round(under[0] + 17.0), under[1]], "align": "left", "cap_mm": 5.0,
             "content": format!("{} ELEVATION", w.name)}))?;
-        run("drawing.note.add", json!({"anchor": {"sheet": sheet}, "at": [under[0], round(under[1] - 7.0)], "align": "left",
+        run("drawing.note.add", json!({"anchor": {"sheet": sheet}, "at": [round(under[0] + 17.0), round(under[1] - 7.0)], "align": "left",
             "cap_mm": 3.0, "content": format!("SCALE: {}", fmt::arch_scale(n, &shop.units))}))?;
-        drawn.push(json!({"wall": w.name, "view": vid}));
+        // and its tag on the plan, in front of the wall, looking at it
+        let mut placements = Vec::new();
+        if let Some(p) = &plan_view {
+            let r = right_of(w.front);
+            let at = extent(&l, w).map_or(0.0, |e| (e[0][0] + e[1][0]) / 2.0);
+            let spot = crate::keys::spot(&l, &w.occurrences, w.front, r, at, 24.0 * p.n);
+            let steps = crate::keys::on_plan(p, &key, &arrow, spot, [-w.front[0], -w.front[1]], &tag, &number);
+            placements = crate::keys::place(run, steps)?;
+        }
+        keyed.push(json!({"view": vid, "key": tag, "sheet": number, "wall": w.name, "plan": placements}));
+        drawn.push(json!({"wall": w.name, "view": vid, "key": tag}));
     }
-    Ok(json!({"sheet": sheet, "name": name, "scale": format!("1:{n}"), "walls": drawn}))
+    let mut record = crate::sheet::meta(&drawing);
+    record["elevations"] = json!(keyed);
+    record["elevation_checks"] = json!({"toe_kick": dims, "verify": verify && dims, "ceiling": ceiling_mm});
+    run("drawing.properties.set", json!({"values": {crate::sheet::META: record}}))?;
+    let mut out = json!({"sheet": sheet, "name": name, "scale": format!("1:{n}"), "walls": drawn});
+    if plan_view.is_none() {
+        out["note"] = json!("no plan view yet, so the elevations aren't keyed on the plan: run Plan + schedule first next time");
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -314,8 +432,8 @@ mod tests {
     fn dimensions_the_back_wall() {
         let l = kitchen();
         let ws = walls(&l);
-        let d = dimensions(&l, &ws[0], "v", None);
-        let placed = dimensions(&l, &ws[0], "v", Some([286.08, 490.93]));
+        let d = dimensions(&l, &ws[0], "v", None, true);
+        let placed = dimensions(&l, &ws[0], "v", Some([286.08, 490.93]), true);
         assert_eq!(placed[3]["line_through_mm"], json!([286.08, 490.93]));
         assert!(placed[3]["offset_mm"].is_null());
         // base chain + overall below, the upper's single width above, the heights
@@ -328,8 +446,12 @@ mod tests {
         let heights: Vec<f64> = (d[3]["kind"]["chain"]["points"].as_array().unwrap().iter())
             .map(|p| (p["point"][2].as_f64().unwrap() / 25.4 * 16.0).round() / 16.0)
             .collect();
-        // floor, base top, upper top: the test kitchen's upper hangs at the base's height
-        assert_eq!(heights, [0.0, 34.5, 64.5]);
+        // floor, toe kick, base top, upper top: the test kitchen's upper hangs at the base's height
+        assert_eq!(heights, [0.0, 3.9375, 34.5, 64.5]);
+        // the base run's overall is flagged as a site measure; its chain is not
+        assert_eq!(d[1]["override_text"], VERIFY);
+        assert!(d[0]["override_text"].is_null() && d[2]["override_text"].is_null());
+        assert!(dimensions(&l, &ws[0], "v", None, false)[1]["override_text"].is_null());
     }
 
     #[test]
@@ -374,7 +496,11 @@ mod tests {
                 "component.metadata" => md.get(args["component"].as_str().unwrap()).cloned().unwrap_or(json!({})),
                 "drawing.list" => json!({"drawings": [{"id": "d", "open": true}]}),
                 "drawing.inspect" => json!({"id": "d", "units": {"fixed": {"unit": "in"}},
-                    "sheets": [{"id": "s1", "name": "1.0 PLAN", "size_mm": [914.4, 609.6], "views": ["v"]}]}),
+                    "sheets": [{"id": "s1", "name": "1.0 PLAN", "size_mm": [914.4, 609.6], "views": [{"id": "p", "kind": "base"}]}]}),
+                "drawing.view.inspect" => json!({"direction": {"named": "top", "direction": [0, 0, -1], "origin": [0, 0, 0], "x": [1, 0, 0], "y": [0, 1, 0]},
+                    "settings": {"scale": {"value": "1:12"}}, "extents": {"min": [-914.4, -1376.3625], "max": [2590.8, 300.0375]}}),
+                "drawing.symbol.define" => json!({"symbol": "sym"}),
+                "drawing.symbol.place" => json!({"placement": "t"}),
                 "drawing.sheet.add" => json!({"sheet": "s2"}),
                 "drawing.view.base" => json!({"view": "v9", "boundary_mm": {"min": [55.0, 424.3], "max": [274.1, 557.6]}}),
                 _ => json!({}),
@@ -382,9 +508,23 @@ mod tests {
         };
         let shop = Shop::parse("{}").unwrap();
         let out = elevations(&json!({}), &shop, &mut run).unwrap();
-        assert_eq!(out["name"], "2.0 ELEVATIONS");
+        assert_eq!(out["name"], "1.1 ELEVATIONS");
+        // the sheet carries its number, each wall its tag
+        assert!(seen.iter().any(|(c, a)| c == "drawing.note.add" && a["content"] == "1.1" && a["anchor"]["sheet"] == "s2"));
+        let tags: Vec<&Value> = seen.iter().filter(|(c, _)| c == "drawing.symbol.place").map(|(_, a)| a).collect();
+        assert_eq!(tags.len(), 2 + 2 * 2, "{tags:?}");
+        assert_eq!(tags[0]["answers"], json!({"View": "1", "Sheet": "1.1"}));
+        // on the plan, the back wall's arrow looks up the paper at it
+        assert_eq!(tags[1]["anchor"]["view"], "p");
+        assert_eq!(tags[1]["answers"], json!({"View": "1", "Sheet": "1.1"}));
+        assert_eq!(tags[2]["angle"], 90.0);
+        // the right wall's cabinets face -x: its arrow looks right, at them
+        assert_eq!(tags[5]["angle"], 0.0);
+        let saved = seen.iter().rev().find(|(c, _)| c == "drawing.properties.set").unwrap();
+        assert_eq!(saved.1["values"][crate::sheet::META]["elevations"][1]["key"], "2");
+        assert_eq!(saved.1["values"][crate::sheet::META]["elevations"][1]["plan"], json!(["t", "t"]));
         assert_eq!(out["walls"].as_array().unwrap().len(), 2);
-        assert!(seen.len() < 60, "{} calls", seen.len());
+        assert!(seen.len() < 80, "{} calls", seen.len());
         let d = seen.iter().find(|(c, _)| c == "drawing.dimension.add").unwrap();
         assert_eq!(d.1["length_format"], "fractional_inch");
         assert!(seen.iter().any(|(_, a)| a["line_through_mm"] == json!([286.1, 490.95])));
@@ -395,7 +535,7 @@ mod tests {
                 "inspect.measure" => measure.clone(),
                 "component.metadata" => md.get(args["component"].as_str().unwrap()).cloned().unwrap_or(json!({})),
                 "drawing.list" => json!({"drawings": [{"id": "d", "open": true}]}),
-                "drawing.inspect" => json!({"sheets": [{"id": "s2", "name": "2.0 ELEVATIONS", "size_mm": [914.4, 609.6]}]}),
+                "drawing.inspect" => json!({"sheets": [{"id": "s2", "name": "1.1 ELEVATIONS", "size_mm": [914.4, 609.6]}]}),
                 _ => json!({}),
             })
         };
@@ -403,3 +543,45 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod dump {
+    /// `DUMP_ELEVATIONS=1 cargo test elevations::dump` writes the Elevations entry's commands for
+    /// the test kitchen to /tmp/elevations.json, the views as @V<n>, to try them through MCP.
+    /// DUMP_PLAN=<plan view id>, DUMP_SHEET=<a sheet already added>, DUMP_KEY/DUMP_ARROW=<symbols>.
+    #[test]
+    fn dump() {
+        use serde_json::{json, Value};
+        if std::env::var("DUMP_ELEVATIONS").is_err() {
+            return;
+        }
+        let env = |k: &str| std::env::var(k).unwrap_or_default();
+        let comps: Value = serde_json::from_str(include_str!("../fixtures/components.json")).unwrap();
+        let measure: Value = serde_json::from_str(include_str!("../fixtures/measure.json")).unwrap();
+        let md: std::collections::BTreeMap<String, Value> =
+            serde_json::from_str(include_str!("../fixtures/metadata.json")).unwrap();
+        let (mut steps, mut v) = (Vec::new(), 0);
+        let mut run = |cmd: &str, args: Value| -> Result<Value, String> {
+            let reply = match cmd {
+                "plugin.preview" => return Ok(json!({"preview": false})),
+                "component.list" => return Ok(comps.clone()),
+                "inspect.measure" => return Ok(measure.clone()),
+                "component.metadata" => return Ok(md.get(args["component"].as_str().unwrap()).cloned().unwrap_or(json!({}))),
+                "drawing.list" => return Ok(json!({"drawings": [{"id": "d", "open": true}]})),
+                "drawing.inspect" => return Ok(json!({"id": "d", "units": {"fixed": {"unit": "in"}},
+                    "symbols": [{"id": env("DUMP_KEY"), "name": crate::keys::KEY}, {"id": env("DUMP_ARROW"), "name": crate::keys::ARROW}],
+                    "sheets": [{"id": "s1", "name": "1.0 PLAN", "size_mm": [914.4, 609.6], "views": [{"id": env("DUMP_PLAN"), "kind": "base"}]}]})),
+                "drawing.view.inspect" => return Ok(json!({"direction": {"named": "top", "direction": [0, 0, -1], "origin": [0, 0, 0], "x": [1, 0, 0], "y": [0, 1, 0]},
+                    "settings": {"scale": {"value": "1:12"}}, "extents": {"min": [-914.4, -1376.3625], "max": [2590.8, 300.0375]}})),
+                "drawing.sheet.add" => return Ok(json!({"sheet": env("DUMP_SHEET")})),
+                "drawing.view.base" => { v += 1; json!({"view": format!("@V{v}"), "boundary_mm": {"min": [0, 0], "max": [0, 0]}}) }
+                _ => json!({}),
+            };
+            steps.push(json!({"command": cmd, "params": args}));
+            Ok(reply)
+        };
+        let shop = crate::shop::Shop::parse(include_str!("../examples/arch-d/shop.json")).unwrap();
+        super::elevations(&json!({"ceiling": "96"}), &shop, &mut run).unwrap();
+        std::fs::write("/tmp/elevations.json", serde_json::to_string_pretty(&steps).unwrap()).unwrap();
+    }
+}

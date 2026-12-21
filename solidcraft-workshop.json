@@ -3,7 +3,7 @@
   "id": "shop-sheets",
   "name": "Shop Sheets",
   "kind": "plugin",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "licence": "MIT",
   "min_app_version": "0.64.0",
   "summary": "Shop drawings from Woodwork cabinets on your own title block: plan and schedule, elevations, sections, assembly sheets, cut lists and other reports.",
@@ -32,7 +32,7 @@
   ],
   "files": [
     {
-      "asset": "shop-sheets-0.6.1.zip",
+      "asset": "shop-sheets-0.7.0.zip",
       "role": "package"
     },
     {

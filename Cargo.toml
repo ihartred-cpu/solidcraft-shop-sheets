@@ -1,6 +1,6 @@
 [package]
 name = "shop-sheets"
-version = "0.6.1"
+version = "0.7.0"
 license = "MIT"
 edition = "2021"
 description = "Shop drawing sheets for SolidCraft: your title block, a plan of the Woodwork cabinets and a cabinet schedule"

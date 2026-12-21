@@ -45,6 +45,47 @@ pub fn scale_n(scale: &str) -> Result<f64, String> {
     }
 }
 
+/// A length typed in a form, in mm: `96`, `96"`, `8'`, `8'-0"`, `8' 1-1/2"` or `2438 mm`. A bare
+/// number is in the shop's `units`. None when nothing is typed.
+pub fn parse_length(text: &str, units: &str) -> Result<Option<f64>, String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    let bad = || format!("`{t}`: write a length as 96, 8'-0\" or 2438 mm");
+    if let Some(mm) = t.strip_suffix("mm") {
+        return mm.trim().parse::<f64>().map(Some).map_err(|_| bad());
+    }
+    // a number with a fraction: 1-1/2, 1 1/2, 3/4, 12
+    let number = |s: &str| -> Option<f64> {
+        let s = s.trim();
+        if s.is_empty() {
+            return Some(0.0);
+        }
+        let (whole, frac) = match s.split_once(['-', ' ']) {
+            Some((w, f)) if f.contains('/') => (w.trim(), Some(f.trim())),
+            _ if s.contains('/') => ("0", Some(s)),
+            _ => (s, None),
+        };
+        let mut v: f64 = whole.parse().ok()?;
+        if let Some(f) = frac {
+            let (a, b) = f.split_once('/')?;
+            v += a.trim().parse::<f64>().ok()? / b.trim().parse::<f64>().ok()?;
+        }
+        Some(v)
+    };
+    let (feet, rest) = match t.split_once('\'') {
+        Some((f, r)) => (number(f).ok_or_else(bad)?, r.trim().trim_start_matches('-')),
+        None => (0.0, t),
+    };
+    let inch_text = rest.trim().trim_end_matches('"');
+    let inches = number(inch_text).ok_or_else(bad)?;
+    if !t.contains('\'') && !t.contains('"') && units == "mm" {
+        return Ok(Some(inches));
+    }
+    Ok(Some((feet * 12.0 + inches) * 25.4))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,6 +99,20 @@ mod tests {
         assert_eq!(inches(3.937008, 16), "3-15/16");
         assert_eq!(length(600.0, "mm", "in", 16), "23-5/8");
         assert_eq!(length(24.0, "in", "mm", 16), "610");
+    }
+
+    #[test]
+    fn reads_lengths() {
+        let mm = |t: &str| parse_length(t, "in").unwrap().map(|v| (v * 100.0).round() / 100.0);
+        assert_eq!(mm(""), None);
+        assert_eq!(mm("96"), Some(2438.4));
+        assert_eq!(mm("96\""), Some(2438.4));
+        assert_eq!(mm("8'"), Some(2438.4));
+        assert_eq!(mm("8'-0\""), Some(2438.4));
+        assert_eq!(mm("8' 1-1/2\""), Some(2476.5));
+        assert_eq!(mm("2438 mm"), Some(2438.0));
+        assert_eq!(parse_length("2438", "mm").unwrap(), Some(2438.0));
+        assert!(parse_length("tall", "in").is_err());
     }
 
     #[test]

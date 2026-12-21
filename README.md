@@ -4,7 +4,7 @@ A [SolidCraft](https://solidcraft.io) plugin that turns cabinets built with the 
 
 | Plugin | Zip | What it adds |
 |---|---|---|
-| **Shop Sheets** (`shop-sheets`) | `dist/shop-sheets-0.6.1.zip` | Commands: **Job info**, **Plan + schedule**, **Elevations**, **Sections**, **Assembly sheets**, **Reports**, under **Plugins › Shop Sheets** and in one **Shop sheets** dropdown on the ribbon |
+| **Shop Sheets** (`shop-sheets`) | `dist/shop-sheets-0.7.0.zip` | Commands: **Job info**, **Plan + schedule**, **Elevations**, **Sections**, **Assembly sheets**, **Reports**, **Export PDF**, **Release check**, under **Plugins › Shop Sheets** and in one **Shop sheets** dropdown on the ribbon |
 
 You start each drawing from your own template, and Shop Sheets fills it in. It reads the cabinets as Woodwork builds them (their names, sizes, parts, materials and hardware bodies), so nothing has to be entered twice. Sizes are in inches with fractions to 1/16, as a US cabinet shop draws, or in mm.
 
@@ -17,11 +17,11 @@ You start each drawing from your own template, and Shop Sheets fills it in. It r
 
    ![The plan sheet: plan, cabinet schedule and the example title block](docs/images/plan-sheet.png)
 
-3. **Elevations.** A front view of each wall, bases and uppers together, on a sheet of its own (`2.0 ELEVATIONS`): plan numbers on the fronts, widths as chains and overalls, heights up the side, and the wall's name and scale under it.
+3. **Elevations.** A front view of each wall, bases and uppers together, on a sheet of its own (`1.1 ELEVATIONS`): plan numbers on the fronts, widths as chains and overalls (the overall and any opening flagged VERIFY), heights up the side with the toe kick on its own, the ceiling and the gap to it when you give its height, and the wall's tag, name and scale under it. Each wall is keyed on the plan: a tag with its number over its sheet, and an arrow looking at it.
 
    ![Wall elevations](docs/images/elevations.png)
 
-4. **Sections.** Cabinet sections on a sheet of their own (`3.0 SECTIONS`): key elevations along the top with lettered section lines, and below them each section (A-A, B-B...) with the boards it cuts hatched.
+4. **Sections.** Cabinet sections on a sheet of their own (`1.2 SECTIONS`): key elevations along the top with lettered section lines, and below them each section (A-A, B-B...) with the boards it cuts hatched. Each section is keyed on the plan too, its letter over its sheet, the arrow the way it looks.
 
    ![Cabinet sections with their key elevations](docs/images/sections.png)
 
@@ -29,7 +29,9 @@ You start each drawing from your own template, and Shop Sheets fills it in. It r
 
    <img src="docs/images/assembly-sheet.png" alt="A base cabinet's assembly sheet" width="420"> <img src="docs/images/toe-kick-sheet.png" alt="A toe kick's assembly sheet" width="420">
 
-6. **Reports.** Report groups as Cabinet Vision's Report Center has them. Pick a group and every report in it goes on letter sheets at the end of the drawing; the optimizer exports are written as CSV files.
+6. **Export PDF and Release check.** The printed sheets as one PDF named as the shop names them (`1421A_Kitchen.pdf`, or `Butler_Set.pdf` for the whole job), and the shop drawing standard's release checklist run over the drawing: what passes, what fails and why, what a person must look at, and what Shop Sheets doesn't draw yet. Both go in the shop folder (`exports/`, `checks/`).
+
+7. **Reports.** Report groups as Cabinet Vision's Report Center has them. Pick a group and every report in it goes on letter sheets at the end of the drawing; the optimizer exports are written as CSV files.
 
    ![The drawer cut list](docs/images/report.png)
 
@@ -68,7 +70,7 @@ You need `cargo` with the `wasm32-unknown-unknown` target, `wasm-tools`, and Sol
 ```powershell
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.6.1.zip
+.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.7.0.zip
 .\build.ps1 -NoTest  # the same without the SolidCraft test cases
 ```
 
@@ -79,7 +81,9 @@ cargo install wasm-tools
 ```
 src/lib.rs        entries, the shop folder's files, wasm guest (target wasm32 only)
 src/shop.rs       shop.json: positions, units, cabinet codes, per-command settings
-src/sheet.rs      Job info, and finding or opening the drawing
+src/sheet.rs      Job info, sheet numbers by area, file names, finding or opening the drawing
+src/keys.rs       view keys: the tag and arrow symbols, placing them on the plan
+src/release.rs    Export PDF and the release check
 src/plan.rs       reading the Woodwork cabinets into runs and walls; the plan and schedule
 src/elevations.rs wall elevations
 src/sections.rs   cabinet sections and their key elevations
@@ -103,7 +107,8 @@ The ribbon dropdown is `runtime.ribbon_groups` in `package/plugin.json`. A comma
 
 **Job info** (`job-info`)
 - `job` (**Job No.**), required, and `area` (Kitchen, Master bath...): the drawing's properties, which the title block and the title read.
-- `sheet_number`, default `1.0`.
+- `letter` (**Area letter**): A, B, C..., one per room in the order the job's areas are drawn. Empty takes it from a job typed as `1421-A`. The Job No. field then reads `1421-A`.
+- `sheet_number`, default `1.0`: the plan's number, X.0. It renames the first sheet (`1.0 PLAN`), and the sheets drawn after it follow on: X.1, X.2...
 - `client_name`, `client_street`, `client_city`, and the same for `contractor_`: the party blocks.
 
 Written in capitals unless `shop.json` says `"uppercase": false`.
@@ -118,14 +123,23 @@ It draws on the open drawing, or on the design's last drawing if none is open. R
 **Elevations** (`elevations`)
 - `scale`, default empty (the shop's, 3/4" = 1'-0"): the largest to draw at. A smaller one is taken if the walls don't fit.
 - `dimensions`, default true.
+- `verify` (**Flag VERIFY**), default true: each run's overall width reads `138 VERIFY`, and each opening between cabinets gets `OPENING VERIFY` under it.
+- `ceiling` (**Ceiling height**), default empty (`elevations.ceiling` in shop.json, else none): `96` or `8'-0"`. Written at the view's right as `CEILING 96 A.F.F. VERIFY` and the gap above the tallest cabinet, as notes: the model has no ceiling to dimension to.
 
-A run that starts at a corner cabinet shows the corner too, so its first width reads from the corner's far side, as on the plan.
+The sheet is numbered on from the plan, and each wall is keyed on the plan (when the plan is drawn first). A run that starts at a corner cabinet shows the corner too, so its first width reads from the corner's far side, as on the plan.
 
 **Sections** (`sections`)
 - `cabinets`, default `each kind`: one section of each different cabinet (same name, size and contents share one). `selected` cuts the cabinets selected in the model (Ctrl for several), `all` cuts every one.
 - `scale`, default empty (the shop's, 1-1/2" = 1'-0"): the largest to draw at.
 
-Each cut stands a little in from the cabinet's left end, so it passes through a door rather than the gap between a pair, and looks to the right. A cut through a base also cuts the upper hung above it. Corner cabinets get no section. Sections are never drawn smaller than `sections.smallest`; past that they go on more sheets (`3.0 SECTIONS 2`, ...), each with the key elevations of its own walls.
+Each cut stands a little in from the cabinet's left end, so it passes through a door rather than the gap between a pair, and looks to the right. A cut through a base also cuts the upper hung above it. Corner cabinets get no section. Sections are never drawn smaller than `sections.smallest`; past that they go on more sheets (`1.3 SECTIONS`, ...), each with the key elevations of its own walls.
+
+**Export PDF** (`export-pdf`)
+- `set`, default `area`: `1421A_Kitchen.pdf` from Job info's job, letter and area; `whole job` names it for the client's last name, `Butler_Set.pdf` (one drawing holding every area). Every sheet not left out of printing goes in. Written to the shop folder's `exports/`.
+
+**Release check** (`release-check`)
+
+Runs SHOP-STD section 04 over the open drawing and answers each item PASS, FAIL (with why), CHECK (for a person: the approval line, cut sheets) or TODO (Shop Sheets doesn't draw it yet: the finish schedule, door marks, appliance call-outs). It reads the job fields, every numbered sheet's number, the view keys, each chain against its overall, the toe kick and ceiling, the VERIFY flags, blank sheets, the revision rows and SolidCraft's own drawing check. The list is the reply, and a copy goes to the shop folder's `checks/1421A_Kitchen_release_check.md`.
 
 **Assembly sheets** (`assembly`)
 - `cabinets`, default `selected`: the cabinets selected in the model, or `all`.
@@ -178,8 +192,8 @@ Positions are in mm from the sheet's lower-left corner. Each key is optional.
 | `parties` | none | `[{"label": "Client", "at_mm", "angle": 90}, ...]`: the name, street and city blocks. |
 | `plan` | `{"scale": "1:12", "at_mm": [300, 380], "schedule_at_mm": [560, 470]}` | The plan's scale and place, and the schedule's place. |
 | `codes` | see `examples/arch-d/shop.json` | The words for base, tall, upper, drawer stack, door/drawer and corner cabinets, and the height (in inches) from which a cabinet is tall. |
-| `elevations` | `{"sheet": "2.0 ELEVATIONS", "scale": "1:16"}` | The sheet's name and the largest scale. |
-| `sections` | `{"sheet": "3.0 SECTIONS", "scale": "1:8", "smallest": "1:8"}` | The sheet's name, the largest scale, and the smallest before more sheets. |
+| `elevations` | `{"sheet": "ELEVATIONS", "scale": "1:16", "ceiling": ""}` | The sheet's words (its number follows the plan's: a number written here is ignored), the largest scale, and the ceiling height. |
+| `sections` | `{"sheet": "SECTIONS", "scale": "1:8", "smallest": "1:8"}` | The sheet's words, the largest scale, and the smallest before more sheets. |
 | `assembly` | `{"paper": "letter", "margin_mm": 12, "cap_mm": 2.5, "header_cap_mm": 7}` | `letter` or `drawing` paper, the margin (at least 0.4 in), the text height (at least 3/32 in) and the mark's height. |
 | `reports` | none | `panel_materials` and `board_materials` (words that make a material panel or board stock, checked first), `groups` (`[{"name", "reports": [tags]}]`: one named as a plugin group replaces its list, a new one is added), `csv_folder` (`exports`) and `cap_mm` (2.5). |
 
@@ -208,6 +222,7 @@ Positions are in mm from the sheet's lower-left corner. Each key is optional.
 - **Cut sizes, grain and banding** come once Woodwork can give its cut list as rows. Until then sizes are the parts' boxes and nothing knows grain.
 - **Assembly sheets:** exploded views with balloons, a side section on the sheet (use **Sections**), label and CNC sheet numbers (those live in Layflat Nest), and tick marks on dimensions (needs a newer SolidCraft).
 - **Reports:** face frames and moldings are found by part name. The test kitchen has neither, so the Board Stock and Frame groups have only been tested on sample data. The optimizer CSV is a plain table; match it to your optimizer's import before you rely on it.
+- **Shop drawing standard (SHOP-STD rev A):** not drawn yet: the finish schedule (WD/INT/DB/PL codes), door swing and drawer marks, appliance call-outs, and island sheets (X.3). Ceiling and soffit gaps are notes, not dimensions, until the model has a ceiling. Export PDF's `grant:` path is untested in a real install.
 - **Templates and logos** can't be placed by the plugin until SolidCraft lets plugins read template and image files.
 
 ## Licence

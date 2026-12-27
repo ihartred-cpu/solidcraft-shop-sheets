@@ -4,7 +4,7 @@ A [SolidCraft](https://solidcraft.io) plugin that turns cabinets built with the 
 
 | Plugin | Zip | What it adds |
 |---|---|---|
-| **Shop Sheets** (`shop-sheets`) | `dist/shop-sheets-0.8.1.zip` | Commands: **Start drawing**, **Job info**, **Plan + schedule**, **Elevations**, **Sections**, **Assembly sheets**, **Reports**, **Export PDF**, **Release check**, under **Plugins › Shop Sheets** and in one **Shop sheets** dropdown on the ribbon |
+| **Shop Sheets** (`shop-sheets`) | `dist/shop-sheets-0.9.0.zip` | Commands: **Start drawing**, **Job info**, **Plan + schedule**, **Elevations**, **Sections**, **Assembly sheets**, **Exploded sheets**, **Reports**, **Export PDF**, **Release check**, under **Plugins › Shop Sheets** and in one **Shop sheets** dropdown on the ribbon |
 
 You start each drawing from your own template, and Shop Sheets fills it in. It reads the cabinets as Woodwork builds them (their names, sizes, parts, materials and hardware bodies), so nothing has to be entered twice. Sizes are in inches with fractions to 1/16, as a US cabinet shop draws, or in mm.
 
@@ -29,13 +29,17 @@ You start each drawing from your own template, and Shop Sheets fills it in. It r
 
    <img src="docs/images/assembly-sheet.png" alt="A base cabinet's assembly sheet" width="420"> <img src="docs/images/toe-kick-sheet.png" alt="A toe kick's assembly sheet" width="420">
 
-6. **Export PDF and Release check.** The printed sheets as one PDF named as the shop names them (`1421A_Kitchen.pdf`, or `Butler_Set.pdf` for the whole job), and the shop drawing standard's release checklist run over the drawing: what passes, what fails and why, what a person must look at, and what Shop Sheets doesn't draw yet. Both go in the shop folder (`exports/`, `checks/`).
+6. **Exploded sheets.** A portrait sheet for each different cabinet: a shaded picture of it pulled apart with a numbered bubble on each part, the assembled cabinet to its right, and the parts list with materials and sizes under them.
 
-7. **Reports.**  Pick a group and every report in it goes on letter sheets at the end of the drawing; the optimizer exports are written as CSV files.
+   <img src="docs/images/exploded-base.png" alt="A base cabinet's exploded sheet" width="420"> <img src="docs/images/exploded-drawers.png" alt="A drawer stack's exploded sheet" width="420">
+
+7. **Export PDF and Release check.** The printed sheets as one PDF named as the shop names them (`1421A_Kitchen.pdf`, or `Butler_Set.pdf` for the whole job), and the shop drawing standard's release checklist run over the drawing: what passes, what fails and why, what a person must look at, and what Shop Sheets doesn't draw yet. Both go in the shop folder (`exports/`, `checks/`).
+
+8. **Reports.**  Pick a group and every report in it goes on letter sheets at the end of the drawing; the optimizer exports are written as CSV files.
 
    ![The drawer cut list](docs/images/report.png)
 
-The pictures above are all drawn from this test kitchen, `package/tests/kitchen.sc`, on the example title block in `examples/arch-d`:
+The pictures above, apart from the exploded sheets, are all drawn from this test kitchen, `package/tests/kitchen.sc`, on the example title block in `examples/arch-d`:
 
 <img src="docs/images/kitchen-model.png" alt="The test kitchen in SolidCraft" width="420">
 
@@ -64,7 +68,7 @@ You need `cargo` with the `wasm32-unknown-unknown` target, `wasm-tools`, and Sol
 ```powershell
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.8.1.zip
+.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.9.0.zip
 .\build.ps1 -NoTest  # the same without the SolidCraft test cases
 ```
 
@@ -134,6 +138,15 @@ Each cut stands a little in from the cabinet's left end, so it passes through a 
 **Release check** (`release-check`)
 
 Runs SHOP-STD section 04 over the open drawing and answers each item PASS, FAIL (with why), CHECK (for a person: the approval line, cut sheets) or TODO (Shop Sheets doesn't draw it yet: the finish schedule, door marks, appliance call-outs). It reads the job fields, every numbered sheet's number, the view keys, each chain against its overall, the toe kick and ceiling, the VERIFY flags, blank sheets, the revision rows and SolidCraft's own drawing check. The list is the reply, and a copy goes to the shop folder's `checks/1421A_Kitchen_release_check.md`.
+
+**Exploded sheets** (`exploded`)
+
+- **Cabinets:** `selected` (default) or `all`. One sheet for each different assembly, named for its plan numbers (`3 SB36 EXPLODED`). Letter portrait; `NOT TO SCALE`, drawn to fill the page.
+- **To its right,** the assembled cabinet, a live view that follows the model.
+- **The exploded picture is a snapshot.** Woodwork's panels are bodies of one component, which SolidCraft can't shade or balloon when exploded, so the run copies the cabinet, pulls the copy apart, takes its picture and deletes the copy (a copy left in the design would be counted in Woodwork's cut list). After changing a cabinet, delete its exploded sheet and run again.
+- It writes `_exploded.png` in the shop folder on the way; it is scratch and can be deleted.
+- A run draws as many sheets as fit in the host's command limit and names the rest; run it again for them.
+- The toe kick stays with its cabinet here, and hardware other than what the parts list names is not listed.
 
 **Assembly sheets** (`assembly`)
 - `cabinets`, default `selected`: the cabinets selected in the model, or `all`.
@@ -214,7 +227,7 @@ Positions are in mm from the sheet's lower-left corner. Each key is optional.
 ## Open items
 
 - **Cut sizes, grain and banding** come once Woodwork can give its cut list as rows. Until then sizes are the parts' boxes and nothing knows grain.
-- **Assembly sheets:** exploded views with balloons, a side section on the sheet (use **Sections**), label and CNC sheet numbers (those live in Layflat Nest), and tick marks on dimensions (needs a newer SolidCraft).
+- **Assembly sheets:** a side section on the sheet (use **Sections**), label and CNC sheet numbers (those live in Layflat Nest), and tick marks on dimensions (needs a newer SolidCraft).
 - **Reports:** face frames and moldings are found by part name. The test kitchen has neither, so the Board Stock and Frame groups have only been tested on sample data. The optimizer CSV is a plain table; match it to your optimizer's import before you rely on it.
 - **Shop drawing standard (SHOP-STD rev A):** not drawn yet: the finish schedule (WD/INT/DB/PL codes), door swing and drawer marks, appliance call-outs, and island sheets (X.3). Ceiling and soffit gaps are notes, not dimensions, until the model has a ceiling.
 - **Start drawing** needs the newer SolidCraft; the party block and sheet-number note still come from your template.

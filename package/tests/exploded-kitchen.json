@@ -1,0 +1,27 @@
+{
+  "entry": "exploded",
+  "design": "kitchen.sc",
+  "params": {
+    "cabinets": "all"
+  },
+  "grants": {
+    "command_groups": [
+      "file"
+    ],
+    "folders": [
+      {
+        "name": "shop",
+        "read": true,
+        "write": true,
+        "from": "shop"
+      }
+    ]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "skipped": []
+      }
+    }
+  }
+}

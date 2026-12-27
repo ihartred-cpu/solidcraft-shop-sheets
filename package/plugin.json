@@ -1,7 +1,7 @@
 {
   "id": "shop-sheets",
   "name": "Shop Sheets",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Shop drawings on your own title block: job info, a numbered plan and schedule, elevations and sections keyed to the plan, assembly sheets, reports, a PDF named for the job, and a release check.",
   "capabilities": [
     "commands@0.2"
@@ -20,6 +20,7 @@
           "plan",
           "elevations",
           "assembly",
+          "exploded",
           "sections",
           "reports",
           "export-pdf",
@@ -58,7 +59,16 @@
       "drawing.export",
       "drawing.create",
       "drawing.template.import",
-      "drawing.image.add"
+      "drawing.image.add",
+      "component.paste_new",
+      "component.activate",
+      "component.from_bodies",
+      "component.delete",
+      "occurrence.move",
+      "drawing.view.snapshot",
+      "drawing.table.add",
+      "drawing.balloon.add",
+      "drawing.sheet.delete"
     ],
     "entries": [
       {
@@ -276,6 +286,38 @@
               ],
               "default": "selected",
               "description": "Selected: the cabinets selected in the model (Ctrl for several). All: every Woodwork cabinet."
+            }
+          }
+        }
+      },
+      {
+        "name": "exploded",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Exploded sheets"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Exploded sheets"
+          }
+        ],
+        "input_schema": {
+          "x-solidcraft-icon": "icons/assembly.svg",
+          "type": "object",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-preview": false,
+          "properties": {
+            "cabinets": {
+              "type": "string",
+              "title": "Cabinets",
+              "enum": [
+                "selected",
+                "all"
+              ],
+              "default": "selected",
+              "description": "Selected: the cabinets selected in the model (Ctrl for several). All: every Woodwork cabinet. One sheet for each different one; the picture is a snapshot, so delete its sheet and run again after a change."
             }
           }
         }

@@ -543,8 +543,10 @@ pub fn sheet_notes(page: &Page, sheet: &str, t: &Text) -> (Vec<Value>, [f64; 4])
         cols[0].push((k + 1).to_string());
         cols[1].push(p.qty.to_string());
         cols[2].push(p.name.clone());
-        cols[3].push(p.material.clone());
-        cols[4].push(p.size.clone());
+        // a dash, not an empty line: trailing empty lines are trimmed and shift the column
+        let cell = |v: &str| if v.is_empty() { "-".to_string() } else { v.to_string() };
+        cols[3].push(cell(&p.material));
+        cols[4].push(cell(&p.size));
     }
     let rows = cols[0].len() as f64;
     columns(y + rows * pitch, cols, &mut out);
@@ -615,7 +617,7 @@ pub fn still_drawn(l: &Layout, k: &Kick, inspect: &Value) -> Vec<Value> {
 
 /// Makes the next sheet: the first one when nothing is on it yet, else a new one after the last;
 /// letter portrait with no title block unless the shop keeps the drawing's paper.
-fn new_sheet(run: &mut Run, first_free: &mut Option<String>, name: &str, letter: bool) -> Result<String, String> {
+pub fn new_sheet(run: &mut Run, first_free: &mut Option<String>, name: &str, letter: bool) -> Result<String, String> {
     let mut args = json!({"name": name});
     if letter {
         args["size"] = json!({"standard": "letter"});
@@ -850,7 +852,7 @@ pub fn assembly(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, Str
 }
 
 /// A size parameter in mm.
-fn in_mm(c: &Cabinet, key: &str) -> f64 {
+pub fn in_mm(c: &Cabinet, key: &str) -> f64 {
     let v = c.params[key].as_f64().unwrap_or(0.0);
     match c.params["units"].as_str() {
         Some("in") => v * 25.4,

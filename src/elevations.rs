@@ -212,7 +212,7 @@ pub fn openings(l: &Layout, w: &Wall, view: &str, n: f64) -> Vec<Value> {
 
 /// The ceiling, when the form gives its height (the model has none): its height flagged
 /// VERIFY and the gap above the wall's tallest cabinet, called out on their own at the view's
-/// right, level with it. `ceiling` is model mm above the floor.
+/// right, just over that cabinet. `ceiling` is model mm above the floor.
 pub fn ceiling(l: &Layout, w: &Wall, view: &str, n: f64, ceiling: f64, shop: &Shop) -> Vec<Value> {
     let Some(e) = extent(l, w) else { return Vec::new() };
     let centre = [(e[0][0] + e[1][0]) / 2.0, (e[0][1] + e[1][1]) / 2.0];
@@ -220,7 +220,9 @@ pub fn ceiling(l: &Layout, w: &Wall, view: &str, n: f64, ceiling: f64, shop: &Sh
     let top = e[1][1];
     let len = |mm: f64| fmt::length(mm, "mm", &shop.units, shop.fraction);
     let x = (e[1][0] - centre[0]) / n + 4.0;
-    let y = (floor + ceiling - centre[1]) / n;
+    // just over the tallest cabinet, not at the ceiling's true height: over a base run that
+    // is off the paper
+    let y = (top - centre[1]) / n + 8.0;
     vec![
         json!({"anchor": {"view": view}, "at": [round(x), round(y + 2.0)], "cap_mm": 2.5, "align": "left",
             "content": format!("CEILING {} A.F.F. VERIFY", len(ceiling))}),

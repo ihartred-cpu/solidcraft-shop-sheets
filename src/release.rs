@@ -315,9 +315,14 @@ pub fn checks(f: &Facts, shop: &Shop) -> Vec<Item> {
 
     let chain = |v: &Value| v["record"]["kind"]["chain"].is_object();
     let value = |v: &Value| v["value"].as_f64();
+    // an elevation's height chain (toe kick, case, gap) has no overall: only widths are bays
+    let heights = |view: &str, v: &Value| {
+        v["record"]["kind"]["chain"]["direction"] == "vertical"
+            && m["elevations"].as_array().into_iter().flatten().any(|e| e["view"] == view)
+    };
     let mut short = Vec::new();
     let mut chains = 0;
-    for (view, c) in f.dims.iter().filter(|(_, v)| chain(v)) {
+    for (view, c) in f.dims.iter().filter(|(w, v)| chain(v) && !heights(w, v)) {
         chains += 1;
         let Some(total) = value(c) else { continue };
         let overall = (f.dims.iter())
@@ -489,6 +494,18 @@ mod tests {
         assert_eq!(state(&items, "Field-dependent"), State::Pass);
         assert_eq!(state(&items, "Toe kick"), State::Pass);
         assert_eq!(state(&items, "Finish schedule present"), State::Todo);
+    }
+
+    #[test]
+    fn height_chains_need_no_overall() {
+        let mut f = facts();
+        let up = json!({"value": 876.3, "record": {"kind": {"chain": {"direction": "vertical"}}}});
+        f.dims.push(("e1".into(), up.clone()));
+        f.drawing["properties"][sheet::META]["elevations"] = json!([{"view": "e1", "key": "1"}]);
+        assert_eq!(state(&checks(&f, &shop()), "Bay dimensions"), State::Pass);
+        // the plan's side wall runs up the paper too, and does need one
+        f.dims.push(("p".into(), up));
+        assert_eq!(state(&checks(&f, &shop()), "Bay dimensions"), State::Fail);
     }
 
     #[test]

@@ -4,7 +4,7 @@ A [SolidCraft](https://solidcraft.io) plugin that turns cabinets built with the 
 
 | Plugin | Zip | What it adds |
 |---|---|---|
-| **Shop Sheets** (`shop-sheets`) | `dist/shop-sheets-0.8.0.zip` | Commands: **Start drawing**, **Job info**, **Plan + schedule**, **Elevations**, **Sections**, **Assembly sheets**, **Reports**, **Export PDF**, **Release check**, under **Plugins › Shop Sheets** and in one **Shop sheets** dropdown on the ribbon |
+| **Shop Sheets** (`shop-sheets`) | `dist/shop-sheets-0.8.1.zip` | Commands: **Start drawing**, **Job info**, **Plan + schedule**, **Elevations**, **Sections**, **Assembly sheets**, **Reports**, **Export PDF**, **Release check**, under **Plugins › Shop Sheets** and in one **Shop sheets** dropdown on the ribbon |
 
 You start each drawing from your own template, and Shop Sheets fills it in. It reads the cabinets as Woodwork builds them (their names, sizes, parts, materials and hardware bodies), so nothing has to be entered twice. Sizes are in inches with fractions to 1/16, as a US cabinet shop draws, or in mm.
 
@@ -64,7 +64,7 @@ You need `cargo` with the `wasm32-unknown-unknown` target, `wasm-tools`, and Sol
 ```powershell
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.8.0.zip
+.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.8.1.zip
 .\build.ps1 -NoTest  # the same without the SolidCraft test cases
 ```
 

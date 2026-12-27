@@ -31,7 +31,7 @@ You start each drawing from your own template, and Shop Sheets fills it in. It r
 
 6. **Export PDF and Release check.** The printed sheets as one PDF named as the shop names them (`1421A_Kitchen.pdf`, or `Butler_Set.pdf` for the whole job), and the shop drawing standard's release checklist run over the drawing: what passes, what fails and why, what a person must look at, and what Shop Sheets doesn't draw yet. Both go in the shop folder (`exports/`, `checks/`).
 
-7. **Reports.** Report groups as Cabinet Vision's Report Center has them. Pick a group and every report in it goes on letter sheets at the end of the drawing; the optimizer exports are written as CSV files.
+7. **Reports.**  Pick a group and every report in it goes on letter sheets at the end of the drawing; the optimizer exports are written as CSV files.
 
    ![The drawer cut list](docs/images/report.png)
 

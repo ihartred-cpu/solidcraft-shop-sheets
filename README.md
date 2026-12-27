@@ -216,7 +216,7 @@ Positions are in mm from the sheet's lower-left corner. Each key is optional.
 - **Cut sizes, grain and banding** come once Woodwork can give its cut list as rows. Until then sizes are the parts' boxes and nothing knows grain.
 - **Assembly sheets:** exploded views with balloons, a side section on the sheet (use **Sections**), label and CNC sheet numbers (those live in Layflat Nest), and tick marks on dimensions (needs a newer SolidCraft).
 - **Reports:** face frames and moldings are found by part name. The test kitchen has neither, so the Board Stock and Frame groups have only been tested on sample data. The optimizer CSV is a plain table; match it to your optimizer's import before you rely on it.
-- **Shop drawing standard (SHOP-STD rev A):** not drawn yet: the finish schedule (WD/INT/DB/PL codes), door swing and drawer marks, appliance call-outs, and island sheets (X.3). Ceiling and soffit gaps are notes, not dimensions, until the model has a ceiling. Export PDF's `grant:` path is untested in a real install.
+- **Shop drawing standard (SHOP-STD rev A):** not drawn yet: the finish schedule (WD/INT/DB/PL codes), door swing and drawer marks, appliance call-outs, and island sheets (X.3). Ceiling and soffit gaps are notes, not dimensions, until the model has a ceiling.
 - **Start drawing** needs the newer SolidCraft; the party block and sheet-number note still come from your template.
 
 ## Licence

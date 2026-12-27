@@ -165,7 +165,7 @@ pub fn height_body(c: &Cabinet) -> Option<String> {
             .fold(f64::MIN, f64::max)
     };
     (c.bodies.iter())
-        .filter(|(_, b)| b[1][2] - b[0][2] > 0.95 * (hi - lo))
+        .filter(|(n, b)| c.holds(n) && b[1][2] - b[0][2] > 0.95 * (hi - lo))
         .max_by(|(_, a), (_, b)| reach(a).total_cmp(&reach(b)))
         .map(|(n, _)| n.clone())
 }
@@ -590,7 +590,7 @@ pub fn kick_hidden(l: &Layout, k: &Kick) -> (Value, Value) {
             hide.push(json!([c.occurrence, occ]));
         }
         let in_child = |n: &str| (c.children.iter()).any(|(cn, _)| n.strip_prefix(&**cn).is_some_and(|r| r.is_empty() || r.starts_with(' ')));
-        for (n, _) in c.bodies.iter().filter(|(n, _)| !is_kick(own(c, n)) && !in_child(n)) {
+        for (n, _) in c.bodies.iter().filter(|(n, _)| c.holds(n) && !is_kick(own(c, n)) && !in_child(n)) {
             bodies.push(json!({"path": [c.occurrence], "body": n}));
         }
     }

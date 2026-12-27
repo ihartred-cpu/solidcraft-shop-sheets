@@ -4,7 +4,7 @@ A [SolidCraft](https://solidcraft.io) plugin that turns cabinets built with the 
 
 | Plugin | Zip | What it adds |
 |---|---|---|
-| **Shop Sheets** (`shop-sheets`) | `dist/shop-sheets-0.7.0.zip` | Commands: **Job info**, **Plan + schedule**, **Elevations**, **Sections**, **Assembly sheets**, **Reports**, **Export PDF**, **Release check**, under **Plugins › Shop Sheets** and in one **Shop sheets** dropdown on the ribbon |
+| **Shop Sheets** (`shop-sheets`) | `dist/shop-sheets-0.8.0.zip` | Commands: **Start drawing**, **Job info**, **Plan + schedule**, **Elevations**, **Sections**, **Assembly sheets**, **Reports**, **Export PDF**, **Release check**, under **Plugins › Shop Sheets** and in one **Shop sheets** dropdown on the ribbon |
 
 You start each drawing from your own template, and Shop Sheets fills it in. It reads the cabinets as Woodwork builds them (their names, sizes, parts, materials and hardware bodies), so nothing has to be entered twice. Sizes are in inches with fractions to 1/16, as a US cabinet shop draws, or in mm.
 
@@ -44,24 +44,18 @@ The pictures above are all drawn from this test kitchen, `package/tests/kitchen.
 1. Build the zip (below) or take it from the releases, and install it with **Preferences › Plugins › Install plugin…**.
 2. When SolidCraft asks for the plugin's **shop** folder, pick a folder for your shop's own files. The plugin reads its settings and reports from there and writes the report CSVs to its `exports/` folder; it touches nothing else.
 3. Copy `examples/arch-d/` into that folder to start. It is a 24 x 36 in (Arch D) sheet with a title strip down the right edge. To use your own sheet, replace `titleblock.svg` and `logo.png` and set the positions in `shop.json` to match.
-4. Make your drawing template once, by hand in SolidCraft:
-   1. Import your title block SVG (**Import Drawing Template**).
-   2. Add the client and contractor blocks as a symbol with the prompts Name, Street and City, placed where `shop.json`'s `parties` say.
-   3. Add a note for the sheet number at `sheet_number.at_mm`.
-   4. Add the title along the bottom: a note made of the fields `properties.project` and `properties.description`.
-   5. Save it with **Save as Drawing Template**.
+4. Run **Start drawing**. It makes a drawing from `shop-sheets.scdwgt` in the shop folder, or, when there is none, builds the template from `titleblock.svg` first, and places the logo. Needs SolidCraft with plugin file access for drawing commands (the `grant:<name>/<path>` change merged 2026-12-21, commit d0cf447); on an older build, make the template by hand: import the title block SVG (**Import Drawing Template**), add the client and contractor blocks as a symbol with prompts Name, Street and City where `shop.json`'s `parties` say, a note for the sheet number at `sheet_number.at_mm`, the title note made of `properties.project` and `properties.description`, then **Save as Drawing Template**.
 
    `tools/make_titleblock.py` shows how to turn a title block into an SVG with single-stroke lettering. SolidCraft's importer skips turned text and ignores alignment.
 
 Then for each job:
 
 1. Model the kitchen with Woodwork.
-2. Start a drawing from your template, and place your logo.
+2. Run **Start drawing** (or start a drawing from your template by hand, and place your logo).
 3. Run **Job info**, then **Plan + schedule**, **Elevations** and **Sections**.
 4. For assembly sheets, start another drawing, select the cabinets (or choose All in the form), and run **Assembly sheets**.
 5. Run **Reports** for each report group you need.
 
-You start the drawing yourself because SolidCraft 0.64 lets no plugin read a drawing template or an image file.
 
 ## Build
 
@@ -70,7 +64,7 @@ You need `cargo` with the `wasm32-unknown-unknown` target, `wasm-tools`, and Sol
 ```powershell
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.7.0.zip
+.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.8.0.zip
 .\build.ps1 -NoTest  # the same without the SolidCraft test cases
 ```
 
@@ -223,7 +217,7 @@ Positions are in mm from the sheet's lower-left corner. Each key is optional.
 - **Assembly sheets:** exploded views with balloons, a side section on the sheet (use **Sections**), label and CNC sheet numbers (those live in Layflat Nest), and tick marks on dimensions (needs a newer SolidCraft).
 - **Reports:** face frames and moldings are found by part name. The test kitchen has neither, so the Board Stock and Frame groups have only been tested on sample data. The optimizer CSV is a plain table; match it to your optimizer's import before you rely on it.
 - **Shop drawing standard (SHOP-STD rev A):** not drawn yet: the finish schedule (WD/INT/DB/PL codes), door swing and drawer marks, appliance call-outs, and island sheets (X.3). Ceiling and soffit gaps are notes, not dimensions, until the model has a ceiling. Export PDF's `grant:` path is untested in a real install.
-- **Templates and logos** can't be placed by the plugin until SolidCraft lets plugins read template and image files.
+- **Start drawing** needs the newer SolidCraft; the party block and sheet-number note still come from your template.
 
 ## Licence
 

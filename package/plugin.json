@@ -1,7 +1,7 @@
 {
   "id": "shop-sheets",
   "name": "Shop Sheets",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Shop drawings on your own title block: job info, a numbered plan and schedule, elevations and sections keyed to the plan, assembly sheets, reports, a PDF named for the job, and a release check.",
   "capabilities": [
     "commands@0.2"
@@ -15,6 +15,7 @@
         "label": "Shop sheets",
         "icon": "icons/job-info.svg",
         "entries": [
+          "start",
           "job-info",
           "plan",
           "elevations",
@@ -54,9 +55,39 @@
       "drawing.symbol.place",
       "drawing.dimension.inspect",
       "drawing.check",
-      "drawing.export"
+      "drawing.export",
+      "drawing.create",
+      "drawing.template.import",
+      "drawing.image.add"
     ],
     "entries": [
+      {
+        "name": "start",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Start drawing"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Start drawing"
+          }
+        ],
+        "input_schema": {
+          "x-solidcraft-icon": "icons/job-info.svg",
+          "type": "object",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-preview": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "title": "Drawing name",
+              "description": "Optional. Leave empty to name it for the design."
+            }
+          }
+        }
+      },
       {
         "name": "job-info",
         "effect": "edit",
@@ -397,6 +428,9 @@
       }
     ],
     "permissions": {
+      "command_groups": [
+        "file"
+      ],
       "files": [
         {
           "name": "shop",

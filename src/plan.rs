@@ -37,6 +37,16 @@ pub struct Cabinet {
     pub materials: std::collections::BTreeMap<String, String>,
     /// Its doors' and drawers' components: name and occurrence id, under the cabinet's.
     pub children: Vec<(String, u64)>,
+    /// The bodies of the cabinet's own component (empty when not known).
+    pub own: std::collections::BTreeSet<String>,
+}
+
+impl Cabinet {
+    /// Whether a dimension can hold on to this body through the cabinet's occurrence: a door or
+    /// drawer is placed a level further down, and an applied panel outside the cabinet.
+    pub fn holds(&self, body: &str) -> bool {
+        self.own.is_empty() || self.own.contains(body)
+    }
 }
 
 /// One run of cabinets against one wall, in order along it, and its number in the plan.
@@ -111,7 +121,7 @@ fn wall(front: [f64; 2]) -> (usize, &'static str) {
 
 /// Reads the design: its Woodwork cabinets, their bodies and where they face.
 pub fn read(run: &mut Run) -> Result<Layout, String> {
-    let tree = run("component.list", json!({"compact": true}))?;
+    let tree = run("component.list", json!({}))?;
     let measure = run("inspect.measure", json!({}))?;
     let components = tree["components"].as_array().cloned().unwrap_or_default();
     let mut hardware = None;
@@ -146,6 +156,7 @@ pub fn read(run: &mut Run) -> Result<Layout, String> {
             upper: false,
             materials: Default::default(),
             children: Vec::new(),
+            own: (c["bodies"].as_array().into_iter().flatten()).filter_map(|b| Some(b.as_str()?.to_string())).collect(),
         });
     }
     if cabinets.is_empty() {
@@ -379,7 +390,7 @@ pub fn end_at(c: &Cabinet, u: [f64; 2], s: f64, top: bool) -> Option<[f64; 3]> {
         [pick(0), pick(1), if top { bx[1][2] } else { bx[0][2] }]
     };
     let key = |p: &[f64; 3]| (dot([p[0], p[1]], [s * u[0], s * u[1]]), dot([p[0], p[1]], b));
-    c.bodies.iter().map(|(_, bx)| corner(bx)).max_by(|p, q| {
+    c.bodies.iter().filter(|(n, _)| c.holds(n)).map(|(_, bx)| corner(bx)).max_by(|p, q| {
         let (a, b2) = (key(p), key(q));
         a.0.total_cmp(&b2.0).then(a.1.total_cmp(&b2.1))
     })
@@ -387,7 +398,9 @@ pub fn end_at(c: &Cabinet, u: [f64; 2], s: f64, top: bool) -> Option<[f64; 3]> {
 
 /// The points of a run's chain dimension, each on a body of its cabinet: the run's near end,
 /// then each cabinet's far end, and the near end of a cabinet with an opening before it. A run that starts against a corner cabinet of another run
-/// starts at that corner's far side, so the dimension reads the corner's leg too.
+/// starts at that corner's far side, so the dimension reads the corner's leg too. Each point is
+/// past the one before (SolidCraft refuses a chain that isn't), and a cabinet inside another (a
+/// rollout in a sink base) gives none.
 pub fn chain(l: &Layout, r: &RunOf) -> Vec<(u64, [f64; 3])> {
     chain_at(l, r, true)
 }
@@ -397,8 +410,31 @@ pub fn chain(l: &Layout, r: &RunOf) -> Vec<(u64, [f64; 3])> {
 pub fn chain_at(l: &Layout, r: &RunOf, top: bool) -> Vec<(u64, [f64; 3])> {
     let end = |c: &Cabinet, u: [f64; 2], s: f64| end_at(c, u, s, top);
     let mut points = Vec::new();
+    // how far a cabinet reaches along the run, and in height
+    let span = |i: usize, u: [f64; 2]| {
+        union(l.cabinets[i].bodies.iter().map(|(_, b)| *b)).map(|b| {
+            let a = dot([b[0][0], b[0][1]], u);
+            let z = dot([b[1][0], b[1][1]], u);
+            [a.min(z), a.max(z), b[0][2], b[1][2]]
+        })
+    };
     let Some(&first) = r.cabinets.first() else { return points };
-    let c0 = &l.cabinets[first];
+    let u = l.cabinets[first].u;
+    let holds = |a: [f64; 4], b: [f64; 4]| a[0] <= b[0] + 1.0 && a[1] >= b[1] - 1.0 && a[2] <= b[2] + 1.0 && a[3] >= b[3] - 1.0;
+    let inside = |i: usize| {
+        let Some(own) = span(i, u) else { return false };
+        // of two that fill the same space, the first stands for both
+        (r.cabinets.iter()).any(|&j| j != i && span(j, u).is_some_and(|o| holds(o, own) && (!holds(own, o) || j < i)))
+    };
+    let cabinets: Vec<usize> = r.cabinets.iter().copied().filter(|&i| !inside(i)).collect();
+    let c0 = &l.cabinets[cabinets[0]];
+    let along = |p: [f64; 3]| dot([p[0], p[1]], c0.u);
+    // only a point past the one before goes on the line
+    let add = |points: &mut Vec<(u64, [f64; 3])>, occurrence: u64, p: [f64; 3]| {
+        if points.last().is_none_or(|&(_, last)| along(p) - along(last) > 1.0) {
+            points.push((occurrence, p));
+        }
+    };
     let corner = c0.link_to.as_ref().and_then(|to| {
         (l.cabinets.iter())
             .find(|c| &c.name == to && c.entry == "corner" && !r.cabinets.iter().any(|&i| l.cabinets[i].name == c.name))
@@ -407,26 +443,23 @@ pub fn chain_at(l: &Layout, r: &RunOf, top: bool) -> Vec<(u64, [f64; 3])> {
         let mut k2 = k.clone();
         k2.front = c0.front;
         if let Some(p) = end(&k2, c0.u, -1.0) {
-            points.push((k.occurrence, p));
+            add(&mut points, k.occurrence, p);
         }
     }
     if let Some(p) = end(c0, c0.u, -1.0) {
-        points.push((c0.occurrence, p));
+        add(&mut points, c0.occurrence, p);
     }
-    for (k, &i) in r.cabinets.iter().enumerate() {
+    for (k, &i) in cabinets.iter().enumerate() {
         let c = &l.cabinets[i];
         // an opening before it (a range, a dishwasher, a fridge): its near end too, so the
         // opening reads as a width of its own
         if k > 0 {
-            if let (Some(&(_, last)), Some(near)) = (points.last(), end(c, c0.u, -1.0)) {
-                let along = |p: [f64; 3]| dot([p[0], p[1]], c0.u);
-                if along(near) - along(last) > 1.0 {
-                    points.push((c.occurrence, near));
-                }
+            if let Some(near) = end(c, c0.u, -1.0) {
+                add(&mut points, c.occurrence, near);
             }
         }
         if let Some(p) = end(c, c0.u, 1.0) {
-            points.push((c.occurrence, p));
+            add(&mut points, c.occurrence, p);
         }
     }
     points
@@ -630,6 +663,43 @@ pub(crate) mod tests {
         assert!(rows.contains(&"6 | DR / DWR | 30 W x 34-1/2 H x 23-5/8 D | 2 DR, 1 DWR".to_string()));
         assert!(rows.contains(&"(7) | UPPER | 36 W x 30 H x 14 D | 2 DR".to_string()));
         assert!(rows.contains(&"UPPERS - BACK WALL |   |   |  ".to_string()));
+    }
+
+    #[test]
+    fn a_chain_runs_one_way_past_a_cabinet_inside_another() {
+        let body = |name: &str, x: [f64; 2], z: [f64; 2]| (name.to_string(), [[x[0], 0.0, z[0]], [x[1], 600.0, z[1]]]);
+        let cab = |name: &str, occurrence: u64, x: [f64; 2], z: [f64; 2]| Cabinet {
+            name: name.into(),
+            occurrence,
+            entry: "cabinet".into(),
+            params: json!({}),
+            link_to: None,
+            bodies: vec![body(name, x, z)],
+            u: [1.0, 0.0],
+            front: [0.0, -1.0],
+            upper: false,
+            materials: Default::default(),
+            children: Vec::new(),
+            own: Default::default(),
+        };
+        // a rollout inside the sink base, then a drawer stack that laps the sink by 19 mm
+        let cabinets = vec![
+            cab("Rollout", 1, [19.0, 896.0], [120.0, 280.0]),
+            cab("Sink", 2, [0.0, 915.0], [0.0, 876.0]),
+            cab("Drawers", 3, [896.0, 1600.0], [0.0, 876.0]),
+        ];
+        let r = RunOf { wall: "BACK WALL".into(), cabinets: vec![0, 1, 2], upper: false };
+        let l = Layout { cabinets, runs: vec![r.clone()], numbers: vec![1, 2, 3], hardware: None, hardware_bodies: Vec::new() };
+        let x: Vec<f64> = chain(&l, &r).iter().map(|(_, p)| p[0]).collect();
+        assert_eq!(x, [0.0, 915.0, 1600.0]);
+
+        // an applied panel named for the sink, outside its component, is not held on to
+        let mut l = l;
+        l.cabinets[1].own = ["Sink".to_string()].into();
+        l.cabinets[1].bodies.push(body("Sink Blind Panel", [915.0, 934.0], [0.0, 876.0]));
+        let r = l.runs[0].clone();
+        let x: Vec<f64> = chain(&l, &r).iter().map(|(_, p)| p[0]).collect();
+        assert_eq!(x, [0.0, 915.0, 1600.0]);
     }
 
     #[test]

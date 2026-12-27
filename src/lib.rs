@@ -13,12 +13,13 @@ pub mod reports;
 pub mod sections;
 pub mod sheet;
 pub mod shop;
+pub mod start;
 
 use serde_json::Value;
 
 /// Runs one app command and returns its reply. Two are the plugin's own: `_read_shop` reads a
 /// file of the shop folder (`{"path"}`, `shop.json` when none) as text, and `_write_shop` writes
-/// one (`{"path", "text"}`).
+/// one (`{"path", "text"}`). `_has_shop` answers whether a file of it can be read.
 pub type Run<'a> = dyn FnMut(&str, Value) -> Result<Value, String> + 'a;
 
 /// The settings a live preview uses: SolidCraft runs a dialog's preview with none of the
@@ -48,6 +49,7 @@ pub fn execute(entry: &str, params: &Value, run: &mut Run) -> Result<Value, Stri
         "elevations" => elevations::elevations(params, &shop, run),
         "sections" => sections::sections(params, &shop, run),
         "reports" => reports::reports(params, &shop, run),
+        "start" => start::start(params, &shop, run),
         "export-pdf" => release::export_pdf(params, &shop, run),
         "release-check" => release::release_check(params, &shop, run),
         other => Err(format!("no entry `{other}`")),
@@ -72,6 +74,10 @@ mod guest {
             let bytes = craft::plugin::files::read_file(crate::shop::GRANT, path).map_err(|e| format!("{e:?}"))?;
             let text = String::from_utf8(bytes).map_err(|_| format!("{path} is not UTF-8"))?;
             return Ok(serde_json::Value::String(text));
+        }
+        if command == "_has_shop" {
+            let path = args["path"].as_str().ok_or("_has_shop: no path")?;
+            return Ok(serde_json::Value::Bool(craft::plugin::files::read_file(crate::shop::GRANT, path).is_ok()));
         }
         if command == "_write_shop" {
             let path = args["path"].as_str().ok_or("_write_shop: no path")?;

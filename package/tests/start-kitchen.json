@@ -1,0 +1,27 @@
+{
+  "entry": "start",
+  "design": "kitchen.sc",
+  "params": {
+    "name": "START TEST"
+  },
+  "grants": {
+    "command_groups": [
+      "file"
+    ],
+    "folders": [
+      {
+        "name": "shop",
+        "read": true,
+        "write": true,
+        "from": "shop"
+      }
+    ]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "logo": true
+      }
+    }
+  }
+}

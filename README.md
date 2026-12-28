@@ -27,9 +27,9 @@ It also fills in **Job info**, exports the set as one **PDF** and runs a **Relea
 
 ## More
 
-- [Guide](docs/guide.md): setup, each command and its inputs, `shop.json`, open items
-- [Building](docs/building.md): build and test it yourself
-- [Assembly sheet rules](docs/assembly-sheet-rules.md)
+- [Guide](https://github.com/ihartred-cpu/solidcraft-shop-sheets/blob/main/docs/guide.md): setup, each command and its inputs, `shop.json`, open items
+- [Building](https://github.com/ihartred-cpu/solidcraft-shop-sheets/blob/main/docs/building.md): build and test it yourself
+- [Assembly sheet rules](https://github.com/ihartred-cpu/solidcraft-shop-sheets/blob/main/docs/assembly-sheet-rules.md)
 
 ## Licence
 

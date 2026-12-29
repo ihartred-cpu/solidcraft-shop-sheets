@@ -6,7 +6,7 @@
   "version": "0.12.1",
   "licence": "MIT",
   "min_app_version": "0.64.0",
-  "summary": "Shop drawings on your own title block: plan, elevations, sections, assembly, exploded and colour axo sheets and cut lists, from Woodwork cabinets or plain assemblies.",
+  "summary":   "summary": "Shop drawings on your own title block: plan, elevations, sections, assembly and axo sheets, and cut lists, from Woodwork cabinets or plain assemblies.",,
   "description": "README.md",
   "category": "productivity",
   "tags": [

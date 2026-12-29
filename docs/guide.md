@@ -51,6 +51,8 @@ Written in capitals unless `shop.json` says `"uppercase": false`.
 
 It draws on the open drawing, or on the design's last drawing if none is open. Runs are cabinets that face the same way with their backs within 150 mm of each other, named for the wall they stand against, with the plan's back wall at the top. A corner cabinet joins the run of the cabinet it was placed against, and the next run's dimensions start at the corner's far side. An upper without a wall mount is an upper by its height. An opening between cabinets (a range, a dishwasher) is a width of its own.
 
+**Designs with no cabinets.** In a design with no Woodwork cabinets (doors, tables, stair treads), **Plan + schedule** draws a top view with each item numbered and listed with its quantity and W x D x H, and **Elevations** draws each item's broad face and its side with overall dimensions (a flat part such as a top or a tread from above, with its long edge). An item is a component placed in the design (copies share a number); bodies outside any component are one item. Sizes and views follow the model's axes, so an item turned at an angle is drawn turned. On a shape SolidCraft can't hold a dimension on (round or curved), **Elevations** writes the overall size under the view instead. With more than about twelve items, **Elevations** draws the first sheets and says so: run it again for the rest. Hidden components are still listed. The elevations of these aren't keyed on the plan. **Exploded sheets** draws one sheet for each component holding two parts or more, with every part pulled out from the middle, numbered and listed with its size (it draws them all, whatever **Cabinets** says). Sections, Assembly sheets and Reports need cabinets.
+
 **Elevations** (`elevations`)
 - `scale`, default empty (the shop's, 3/4" = 1'-0"): the largest to draw at. A smaller one is taken if the walls don't fit.
 - `dimensions`, default true.
@@ -116,6 +118,10 @@ Each report goes on sheets of its own after the drawing's last sheet: letter por
 - **Alike parts are counted together,** with the cabinets each comes from as `3 (2), 4`. A drawer box's parts drop the drawer's number, so every drawer's sides are DRAWER SIDE.
 
 Every report is a JSON definition: a table, columns, sort, grouping, filter, a page per value of a field, paper, and outputs. The plugin's are in `examples/reports/`. To make your own (a door or drawer vendor's order form), copy one into your shop folder as `reports/<TAG>.json` with a tag of its own, change it, and list it in a group in `shop.json`.
+
+### Axo sheets
+
+One sheet for each wall run of cabinets: a shaded isometric view in the design's own colours, filling the sheet, named `1.1 AXO BACK WALL`. Counters, fillers, kicks and other parts go with the run they stand by. In a design with no Woodwork cabinets, each component of two parts or more gets a sheet, else the whole design gets one. **Seen from** is auto, right or left. The views follow the model and are not to scale. A run that already has its sheet is skipped.
 
 ## shop.json
 

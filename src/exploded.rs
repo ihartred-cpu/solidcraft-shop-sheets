@@ -10,7 +10,7 @@
 use crate::assembly::{self, Page, Part, Text, LETTER};
 use crate::plan::{self, union, Box3, Cabinet};
 use crate::shop::{self, Shop};
-use crate::{fmt, Run};
+use crate::{fmt, general, Run};
 use serde_json::{json, Value};
 
 /// Where the sheet's picture is kept on its way onto the sheet (the image is then saved in the
@@ -166,6 +166,57 @@ fn copy(c: &Cabinet, run: &mut Run) -> Result<(u64, u64, Vec<Value>), String> {
     Ok((id, occurrence, parts))
 }
 
+/// Draws the pulled-apart copy, shaded and numbered, on a spare sheet and writes its picture:
+/// the view, the list it is numbered from, (the spare sheet, each item's number) and the scale.
+#[allow(clippy::type_complexity)]
+fn picture(mut view: Value, items: &[Item], copy_id: u64, room: [f64; 2], name: &str, run: &mut Run)
+    -> Result<(String, String, (String, Vec<usize>), f64), String> {
+    let at = [view["position_mm"][0].as_f64().unwrap_or(0.0), view["position_mm"][1].as_f64().unwrap_or(0.0)];
+    let snapshot = run("drawing.view.snapshot", view.clone())?;
+    let paper = |k: usize| {
+        let (hi, lo) = (snapshot["boundary_mm"]["max"][k].as_f64(), snapshot["boundary_mm"]["min"][k].as_f64());
+        hi.zip(lo).map(|(hi, lo)| hi - lo).ok_or("drawing.view.snapshot gave no size")
+    };
+    let (bw, bh) = (paper(0)?, paper(1)?);
+    let n = fill_scale([bw, bh], room);
+    view["scale"] = json!(format!("1:{n}"));
+    // the trial's points, at the scale drawn
+    let resize = TRIAL / n;
+    let spare = run("drawing.sheet.add", json!({"name": format!("{name} PICTURE"), "size": {"standard": "letter"},
+        "orientation": "portrait", "title_block": null}))?;
+    let spare = spare["sheet"].as_str().ok_or("drawing.sheet.add gave no sheet id")?.to_string();
+    let mut base = view;
+    base["sheet"] = json!(spare);
+    base["visual_style"] = json!("shaded_visible");
+    base["reference_style"] = json!("shaded_visible");
+    let vid = run("drawing.view.base", base)?["view"].as_str().ok_or("drawing.view.base gave no view id")?.to_string();
+    // the numbers read SolidCraft's own list of the copy, kept off the paper
+    let list = run("drawing.table.add", json!({"sheet": spare, "kind": "parts_list",
+        "set": {"list": {"component": copy_id, "levels": "top"}, "place": {"at": [1000, 1000]}}}))?;
+    let list = list["table"].as_str().or(list["record"]["id"].as_str()).ok_or("drawing.table.add gave no id")?.to_string();
+    let found: Vec<_> = items.iter().map(|i| anchor(&snapshot, &i.occurrences)).collect();
+    let points: Vec<[f64; 2]> = (found.iter().flatten())
+        .map(|f| [at[0] + (f.3[0] - at[0]) * resize, at[1] + (f.3[1] - at[1]) * resize])
+        .collect();
+    let half = |size: f64, room: f64| (size * resize / 2.0 + RING).min(room / 2.0 - 5.0);
+    let spots = ring(&points, at, half(bw, room[0]), half(bh, room[1]));
+    let mut numbers = Vec::new();
+    let mut spot = spots.iter();
+    for f in &found {
+        let Some((body, edge, path, _)) = f else {
+            numbers.push(usize::MAX);
+            continue;
+        };
+        let to = spot.next().copied().unwrap_or_default();
+        let reply = run("drawing.balloon.add", json!({"view": vid, "edge": {"body": body, "index": edge, "path": path},
+            "at": to, "parts_list": list}))?;
+        numbers.push(reply["item"].as_str().and_then(|s| s.parse().ok()).unwrap_or(usize::MAX));
+    }
+    let path = format!("grant:{}/{SCRATCH}", shop::GRANT);
+    run("drawing.export", json!({"sheet": spare, "format": "png", "dpi": DPI, "colour": "rgb", "path": path}))?;
+    Ok((vid, list, (spare, numbers), n))
+}
+
 /// Draws one assembly's sheet.
 #[allow(clippy::too_many_arguments)]
 fn sheet(c: &Cabinet, g: &[usize], l: &plan::Layout, shop: &Shop, name: &str, count: (usize, usize),
@@ -223,50 +274,10 @@ fn sheet(c: &Cabinet, g: &[usize], l: &plan::Layout, shop: &Shop, name: &str, co
     let x1 = ((x0 + (full - x0) * PULLED) * 100.0).round() / 100.0;
     let at = [((x0 + x1) / 2.0 * 100.0).round() / 100.0, ((y0 + y1) / 2.0 * 100.0).round() / 100.0];
     // drawn to fill the room, not at a shop scale: measured once, then scaled to fit
-    let mut view = json!({"view": assembly::iso_for(c), "scale": format!("1:{TRIAL}"), "position_mm": at,
+    let view = json!({"view": assembly::iso_for(c), "scale": format!("1:{TRIAL}"), "position_mm": at,
         "source": {"occurrences": [[occurrence]]}});
-    let snapshot = run("drawing.view.snapshot", view.clone())?;
-    let paper = |k: usize| {
-        let (hi, lo) = (snapshot["boundary_mm"]["max"][k].as_f64(), snapshot["boundary_mm"]["min"][k].as_f64());
-        hi.zip(lo).map(|(hi, lo)| hi - lo).ok_or("drawing.view.snapshot gave no size")
-    };
-    let (bw, bh) = (paper(0)?, paper(1)?);
-    let n = fill_scale([bw, bh], [x1 - x0, y1 - y0]);
-    view["scale"] = json!(format!("1:{n}"));
-    // the trial's points, at the scale drawn
-    let resize = TRIAL / n;
-    let spare = run("drawing.sheet.add", json!({"name": format!("{name} PICTURE"), "size": {"standard": "letter"},
-        "orientation": "portrait", "title_block": null}))?;
-    let spare = spare["sheet"].as_str().ok_or("drawing.sheet.add gave no sheet id")?.to_string();
-    let mut base = view;
-    base["sheet"] = json!(spare);
-    base["visual_style"] = json!("shaded_visible");
-    base["reference_style"] = json!("shaded_visible");
-    let vid = run("drawing.view.base", base)?["view"].as_str().ok_or("drawing.view.base gave no view id")?.to_string();
-    // the numbers read SolidCraft's own list of the copy, kept off the paper
-    let list = run("drawing.table.add", json!({"sheet": spare, "kind": "parts_list",
-        "set": {"list": {"component": copy_id, "levels": "top"}, "place": {"at": [1000, 1000]}}}))?;
-    let list = list["table"].as_str().or(list["record"]["id"].as_str()).ok_or("drawing.table.add gave no id")?.to_string();
-    let found: Vec<_> = items.iter().map(|i| anchor(&snapshot, &i.occurrences)).collect();
-    let points: Vec<[f64; 2]> = (found.iter().flatten())
-        .map(|f| [at[0] + (f.3[0] - at[0]) * resize, at[1] + (f.3[1] - at[1]) * resize])
-        .collect();
-    let half = |size: f64, room: f64| (size * resize / 2.0 + RING).min(room / 2.0 - 5.0);
-    let spots = ring(&points, at, half(bw, x1 - x0), half(bh, y1 - y0));
-    let mut numbers = Vec::new();
-    let mut spot = spots.iter();
-    for f in &found {
-        let Some((body, edge, path, _)) = f else {
-            numbers.push(usize::MAX);
-            continue;
-        };
-        let to = spot.next().copied().unwrap_or_default();
-        let reply = run("drawing.balloon.add", json!({"view": vid, "edge": {"body": body, "index": edge, "path": path},
-            "at": to, "parts_list": list}))?;
-        numbers.push(reply["item"].as_str().and_then(|s| s.parse().ok()).unwrap_or(usize::MAX));
-    }
+    let (_, _, (spare, numbers), n) = picture(view, &items, copy_id, [x1 - x0, y1 - y0], name, run)?;
     let path = format!("grant:{}/{SCRATCH}", shop::GRANT);
-    run("drawing.export", json!({"sheet": spare, "format": "png", "dpi": DPI, "colour": "rgb", "path": path}))?;
     let last = assembly::new_sheet(run, first_free, name, true)?;
     // the whole page goes back, at its own size: images draw under the notes and views, and a file
     // the plugin writes is not on disk until the run ends, so it cannot be cut down first
@@ -301,6 +312,183 @@ fn sheet(c: &Cabinet, g: &[usize], l: &plan::Layout, shop: &Shop, name: &str, co
     Ok(json!({"sheet": last, "name": name, "qty": g.len(), "scale": format!("1:{n}")}))
 }
 
+/// Where a part moves to, mm: out from the middle of the assembly, mostly along its own thin
+/// axis (a panel comes off its face). `reach` is how far that is.
+pub fn spread(part: Box3, whole: Box3, reach: f64) -> [f64; 3] {
+    let size = [0, 1, 2].map(|i| part[1][i] - part[0][i]);
+    let d = [0, 1, 2].map(|i| (part[0][i] + part[1][i] - whole[0][i] - whole[1][i]) / 2.0);
+    let thin = (0..3).min_by(|a, b| size[*a].total_cmp(&size[*b])).unwrap_or(0);
+    let by = match d[thin].abs() > 5.0 {
+        true => {
+            let mut by = d.map(|v| v * 0.3);
+            by[thin] = reach * d[thin].signum();
+            by
+        }
+        false => d.map(|v| v * 0.6),
+    };
+    by.map(|v| (v * 10.0).round() / 10.0)
+}
+
+/// The sheets for a design with no cabinets: one for each component made of two parts or more.
+fn parts_sheets(shop: &Shop, used: &std::cell::Cell<usize>, run: &mut Run) -> Result<Value, String> {
+    let model = general::read(run)?;
+    let tree = run("component.list", json!({}))?;
+    let parts_of = |name: &str| {
+        (tree["components"].as_array().into_iter().flatten())
+            .find(|c| c["name"] == name)
+            .map_or(0, |c| c["children"].as_array().map_or(0, Vec::len).max(c["bodies"].as_array().map_or(0, Vec::len)))
+    };
+    let todo: Vec<(usize, &general::Item)> = (model.items.iter().enumerate())
+        .filter(|(_, i)| !i.occurrences.is_empty() && parts_of(&i.name) > 1)
+        .collect();
+    if todo.is_empty() {
+        return Err("nothing to pull apart: an assembly is a component holding two parts or more".into());
+    }
+    let drawing = crate::sheet::open_drawing(run)?;
+    let sheets = drawing["sheets"].as_array().cloned().unwrap_or_default();
+    let first = sheets.first().ok_or("the open drawing has no sheet")?;
+    let mut first_free = (first["views"].as_array().is_none_or(|v| v.is_empty())
+        && first["notes"].as_array().is_none_or(|v| v.is_empty()))
+    .then(|| first["id"].as_str().unwrap_or_default().to_string());
+    let (mut made, mut skipped, mut left_out) = (Vec::new(), Vec::new(), Vec::new());
+    for (number, (i, item)) in todo.iter().enumerate() {
+        let name = format!("{} {} EXPLODED", i + 1, general::label(&item.name));
+        if sheets.iter().any(|s| s["name"] == name.as_str()) {
+            skipped.push(name);
+        } else if !made.is_empty() && used.get() + PER_SHEET > LIMIT {
+            left_out.push(name);
+        } else {
+            made.push(parts_sheet(item, *i + 1, shop, &name, (number + 1, todo.len()), &mut first_free, run)?);
+        }
+    }
+    let mut message = format!("Drew {} exploded sheet(s).", made.len());
+    if !skipped.is_empty() {
+        message += &format!(" Already there: {}.", skipped.join(", "));
+    }
+    if !left_out.is_empty() {
+        message += &format!(" Run again for: {}.", left_out.join(", "));
+    }
+    Ok(json!({"sheets": made, "skipped": skipped, "left_out": left_out, "message": message}))
+}
+
+fn parts_sheet(assembly: &general::Item, mark: usize, shop: &Shop, name: &str, count: (usize, usize),
+    first_free: &mut Option<String>, run: &mut Run) -> Result<Value, String> {
+    let original = assembly.occurrences[0];
+    let added = run("component.paste_new", json!({"component": assembly.name, "occurrence": original,
+        "translate": [0, -3000, 0]}))?;
+    let copy_id = added["component"].as_u64().ok_or("component.paste_new gave no component")?;
+    let tree = run("component.list", json!({}))?;
+    let comp = component(&tree, copy_id).ok_or("the copy is not in the design")?;
+    let occurrence = comp["occurrences"][0]["id"].as_u64().ok_or("the copy is not placed")?;
+    let bodies = comp["bodies"].clone();
+    if bodies.as_array().is_some_and(|b| !b.is_empty()) {
+        run("component.activate", json!({"component": copy_id}))?;
+        run("component.from_bodies", json!({"bodies": bodies}))?;
+        run("component.activate", json!({"component": 0}))?;
+    }
+    let tree = run("component.list", json!({}))?;
+    let children = component(&tree, copy_id).and_then(|c| c["children"].as_array().cloned()).unwrap_or_default();
+    let model = general::read(run)?;
+    let copied: Vec<&general::Body> = (model.items.iter().flat_map(|i| i.all.iter()))
+        .filter(|b| b.path.first() == Some(&occurrence))
+        .collect();
+    let whole = union(copied.iter().map(|b| b.bbox)).ok_or("the copy has no parts to draw")?;
+    let mut extents = [0, 1, 2].map(|i| whole[1][i] - whole[0][i]);
+    extents.sort_by(f64::total_cmp);
+    let reach = extents[1] * 0.35;
+    let mut items: Vec<Item> = Vec::new();
+    for child in &children {
+        let (Some(id), Some(comp), Some(full)) = (child["id"].as_u64(), child["component"].as_u64(), child["name"].as_str()) else {
+            continue;
+        };
+        let Some(b) = union(copied.iter().filter(|b| b.path.get(1) == Some(&id)).map(|b| b.bbox)) else { continue };
+        let by = spread(b, whole, reach);
+        if by != [0.0; 3] {
+            run("occurrence.move", json!({"occurrence": id, "translate": by, "space": "world", "move_grounded": true}))?;
+        }
+        match items.iter_mut().find(|i| i.component == comp) {
+            Some(i) => {
+                i.occurrences.push(id);
+                i.part.qty += 1;
+            }
+            None => {
+                let mut s = [0, 1, 2].map(|i| b[1][i] - b[0][i]);
+                s.sort_by(|a, b| b.total_cmp(a));
+                let size = s.map(|v| fmt::length(v, "mm", &shop.units, shop.fraction)).join(" x ");
+                let part = Part { name: plain(full).to_uppercase(), qty: 1, material: String::new(), size, order: 0 };
+                items.push(Item { component: comp, occurrences: vec![id], part });
+            }
+        }
+    }
+    if items.is_empty() {
+        return Err(format!("{}: its copy has no parts to draw", assembly.name));
+    }
+    let page = Page::for_sheet(shop, LETTER, true);
+    let header = |rows: &[Part], final_sheet: &str| {
+        let text = Text {
+            mark: mark.to_string(),
+            description: general::label(&assembly.name),
+            right: vec![
+                assembly.size().map(|v| fmt::length(v, "mm", &shop.units, shop.fraction)).join(" x "),
+                format!("QTY {}    EXPLODED SHEET {} OF {}", assembly.qty(), count.0, count.1),
+                "NOT TO SCALE".to_string(),
+            ],
+            parts: rows,
+            hardware: None,
+            notes: Vec::new(),
+        };
+        assembly::sheet_notes(&page, final_sheet, &text)
+    };
+    let rows: Vec<Part> = items.iter().map(|i| i.part.clone()).collect();
+    let (_, region) = header(&rows, "");
+    let [x0, y0, full, y1] = region;
+    let round = |v: f64| (v * 100.0).round() / 100.0;
+    // the picture and the whole thing share the room: stacked for a long assembly, which would
+    // be tiny in a narrow column, else side by side
+    let [w, d, h] = assembly.size();
+    let long = w.max(d) > 1.8 * h;
+    let (pulled, rest) = match long {
+        true => {
+            let cut = round(y1 - (y1 - y0) * PULLED);
+            ([x0, cut, full, y1], [x0, y0, full, cut])
+        }
+        false => {
+            let cut = round(x0 + (full - x0) * PULLED);
+            ([x0, y0, cut, y1], [cut, y0, full, y1])
+        }
+    };
+    let middle = |r: [f64; 4]| [round((r[0] + r[2]) / 2.0), round((r[1] + r[3]) / 2.0)];
+    let at = middle(pulled);
+    let view = json!({"view": "iso", "scale": format!("1:{TRIAL}"), "position_mm": at,
+        "source": {"occurrences": [[occurrence]]}});
+    let (_, _, (spare, numbers), n) = picture(view, &items, copy_id, [pulled[2] - pulled[0], pulled[3] - pulled[1]], name, run)?;
+    let path = format!("grant:{}/{SCRATCH}", shop::GRANT);
+    let last = assembly::new_sheet(run, first_free, name, true)?;
+    run("drawing.image.add", json!({"sheet": last, "file": path, "rect_mm": [0.0, 0.0, LETTER[0], LETTER[1]]}))?;
+    run("drawing.sheet.delete", json!({"sheet": spare, "contents": "delete"}))?;
+    run("component.delete", json!({"component": copy_id}))?;
+    // put together, a view of the design itself, which follows the model
+    let mut assembled = json!({"view": "iso", "scale": format!("1:{TRIAL}"), "position_mm": middle(rest),
+        "source": {"occurrences": [[original]]}});
+    let measured = run("drawing.view.snapshot", assembled.clone())?;
+    let side = |k: usize| {
+        let (hi, lo) = (measured["boundary_mm"]["max"][k].as_f64(), measured["boundary_mm"]["min"][k].as_f64());
+        hi.zip(lo).map_or(0.0, |(hi, lo)| hi - lo)
+    };
+    let fits = (side(0) / (rest[2] - rest[0] - 8.0).max(1.0)).max(side(1) / (rest[3] - rest[1] - 8.0).max(1.0));
+    assembled["scale"] = json!(format!("1:{}", n.max((TRIAL * fits).ceil())));
+    assembled["sheet"] = json!(last);
+    assembled["visual_style"] = json!("shaded_visible");
+    run("drawing.view.base", assembled)?;
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by_key(|&i| numbers[i]);
+    let rows: Vec<Part> = order.iter().map(|&i| items[i].part.clone()).collect();
+    for note in header(&rows, &last).0 {
+        run("drawing.note.add", note)?;
+    }
+    Ok(json!({"sheet": last, "name": name, "qty": assembly.qty(), "scale": format!("1:{n}")}))
+}
+
 fn mm(c: &Cabinet, key: &str) -> f64 {
     assembly::in_mm(c, key)
 }
@@ -319,7 +507,12 @@ pub fn exploded(params: &Value, shop: &Shop, host: &mut Run) -> Result<Value, St
         "selected" => run("selection.get", json!({"detail": false}))?,
         _ => Value::Null,
     };
-    let l = plan::read(run)?;
+    let l = match plan::read(run) {
+        Ok(l) => l,
+        // doors, headboards, tables: each component that is made of parts
+        Err(e) if e.starts_with("no Woodwork cabinets") => return parts_sheets(shop, &used, run),
+        Err(e) => return Err(e),
+    };
     let picked = assembly::chosen(&l, which, &selection)?;
     let todo: Vec<Vec<usize>> =
         assembly::groups(&l, shop).into_iter().filter(|g| g.iter().any(|i| picked.contains(i))).collect();
@@ -431,5 +624,16 @@ mod tests {
         let list = seen.iter().filter(|(c, _)| c == "drawing.note.add").map(|(_, a)| a["content"].to_string())
             .find(|t| t.starts_with("\"PART")).unwrap();
         assert!(list.find("BOTTOM") < list.find("SIDE L"), "{list}");
+    }
+
+    #[test]
+    fn a_panel_comes_off_its_face_and_a_part_in_the_middle_still_moves() {
+        let whole = [[0.0, 0.0, 0.0], [1000.0, 400.0, 800.0]];
+        // a back panel, thin front to back and at the back
+        let by = spread([[0.0, 380.0, 0.0], [1000.0, 400.0, 800.0]], whole, 200.0);
+        assert_eq!(by, [0.0, 200.0, 0.0]);
+        // a shelf in the middle of the height moves out the way it is offset
+        let by = spread([[0.0, 0.0, 390.0], [200.0, 400.0, 410.0]], whole, 200.0);
+        assert_eq!(by, [-240.0, 0.0, 0.0]);
     }
 }

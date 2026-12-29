@@ -1,0 +1,22 @@
+{
+  "entry": "axo",
+  "design": "general.sc",
+  "params": {},
+  "grants": {
+    "folders": [
+      {
+        "name": "shop",
+        "read": true,
+        "write": false,
+        "from": "shop"
+      }
+    ]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "skipped": []
+      }
+    }
+  }
+}

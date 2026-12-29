@@ -1,0 +1,26 @@
+{
+  "entry": "exploded",
+  "design": "general.sc",
+  "params": {},
+  "grants": {
+    "command_groups": [
+      "file"
+    ],
+    "folders": [
+      {
+        "name": "shop",
+        "read": true,
+        "write": true,
+        "from": "shop"
+      }
+    ]
+  },
+  "expect": {
+    "reply": {
+      "result": {
+        "skipped": [],
+        "left_out": []
+      }
+    }
+  }
+}

@@ -16,6 +16,26 @@ A [SolidCraft](https://solidcraft.io) plugin that turns [Woodwork](https://githu
 |---|---|
 | <img src="docs/images/assembly-sheet.png" alt="Assembly sheet" width="400"> | <img src="docs/images/exploded-base.png" alt="Exploded sheet" width="400"> |
 
+| Axo sheets |
+|---|
+| <img src="docs/images/axo.png" alt="Colour axonometric of a wall run" width="400"> |
+
+## Without cabinets
+
+Doors, headboards, tables and stair treads get a plan, elevations and exploded sheets too. The headboard below is **Plan + schedule**, **Elevations** and **Exploded sheets**:
+
+| Plan + schedule | Elevations |
+|---|---|
+| ![Headboard plan](docs/images/headboard-plan.png) | ![Headboard elevations](docs/images/headboard-elevations.png) |
+
+The ladder frame inside is its own component, so it gets its own sheets.
+
+| Headboard, exploded | Ladder frame, exploded |
+|---|---|
+| <img src="docs/images/headboard-exploded.png" alt="Headboard exploded sheet" width="400"> | <img src="docs/images/headboard-frame-exploded.png" alt="Ladder frame exploded sheet" width="400"> |
+
+## Also
+
 It also fills in **Job info**, exports the set as one **PDF** and runs a **Release check**.
 
 The **HW01** hardware report and its CSV count the Woodwork hardware and the parts you buy: everything [SolidParts](https://github.com/defencore/solidparts-plugin) inserted, and anything with Rincomatic in its name (change the words in `shop.json`).

@@ -299,7 +299,14 @@ pub fn lay_out_in(sizes: &[[f64; 2]], region: [f64; 4], start: f64, room: [f64; 
 
 /// The Elevations entry.
 pub fn elevations(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, String> {
-    let l = plan::read(run)?;
+    let l = match plan::read(run) {
+        Ok(l) => l,
+        Err(e) if e.starts_with("no Woodwork cabinets") => {
+            let drawing = crate::sheet::open_drawing(run)?;
+            return crate::general::elevations(params, shop, &drawing, run);
+        }
+        Err(e) => return Err(e),
+    };
     let ws = walls(&l);
     if ws.is_empty() {
         return Err("the design has no Woodwork cabinets to draw".into());

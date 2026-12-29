@@ -5,7 +5,7 @@ You need `cargo` with the `wasm32-unknown-unknown` target, `wasm-tools`, and Sol
 ```powershell
 rustup target add wasm32-unknown-unknown
 cargo install wasm-tools
-.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.9.1.zip
+.\build.ps1          # cargo test, wasm build, plugin check, plugin test, dist\shop-sheets-0.12.1.zip
 .\build.ps1 -NoTest  # the same without the SolidCraft test cases
 ```
 

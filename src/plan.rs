@@ -389,10 +389,13 @@ pub fn end_at(c: &Cabinet, u: [f64; 2], s: f64, top: bool) -> Option<[f64; 3]> {
         let pick = |i: usize| if d[i] > 0.0 { bx[1][i] } else { bx[0][i] };
         [pick(0), pick(1), if top { bx[1][2] } else { bx[0][2] }]
     };
-    let key = |p: &[f64; 3]| (dot([p[0], p[1]], [s * u[0], s * u[1]]), dot([p[0], p[1]], b));
+    // of corners in line, the highest for a top and the lowest for a bottom: a full top's
+    // underside has no corner where the sides run past it
+    let height = if top { 1.0 } else { -1.0 };
+    let key = |p: &[f64; 3]| (dot([p[0], p[1]], [s * u[0], s * u[1]]), dot([p[0], p[1]], b), height * p[2]);
     c.bodies.iter().filter(|(n, _)| c.holds(n)).map(|(_, bx)| corner(bx)).max_by(|p, q| {
         let (a, b2) = (key(p), key(q));
-        a.0.total_cmp(&b2.0).then(a.1.total_cmp(&b2.1))
+        a.0.total_cmp(&b2.0).then(a.1.total_cmp(&b2.1)).then(a.2.total_cmp(&b2.2))
     })
 }
 
@@ -568,8 +571,21 @@ pub fn plan(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, String>
         _ => shop.plan_scale.clone(),
     };
     let n = fmt::scale_n(&scale)?;
-    let l = read(run)?;
+    let l = match read(run) {
+        Ok(l) => l,
+        // doors, tables, treads: a plan of the design's parts instead
+        Err(e) if e.starts_with("no Woodwork cabinets") => return crate::general::plan(params, shop, &drawing, &sheet, run),
+        Err(e) => return Err(e),
+    };
     let mut view_args = json!({"sheet": sheet, "view": "top", "scale": scale, "position_mm": shop.plan_at});
+    // the shop's spot is for its own D-size sheet: on shorter paper the dimensions over the
+    // plan would run off the top
+    let tall = (drawing["sheets"].as_array().into_iter().flatten())
+        .find(|s| s["id"] == sheet)
+        .and_then(|s| s["size_mm"][1].as_f64());
+    if let Some(tall) = tall.filter(|t| shop.plan_at[1] + 150.0 > *t) {
+        view_args["position_mm"] = json!([shop.plan_at[0], (tall * 0.6).round()]);
+    }
     if let Some(h) = l.hardware {
         view_args["hide"] = json!([[h]]);
     }

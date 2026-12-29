@@ -1,0 +1,14 @@
+{
+  "entry": "plan",
+  "design": "general.sc",
+  "grants": {
+    "folders": [
+      {
+        "name": "shop",
+        "read": true,
+        "write": false,
+        "from": "shop"
+      }
+    ]
+  }
+}

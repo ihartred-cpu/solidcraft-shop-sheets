@@ -1,0 +1,15 @@
+{
+  "entry": "elevations",
+  "design": "general.sc",
+  "params": {},
+  "grants": {
+    "folders": [
+      {
+        "name": "shop",
+        "read": true,
+        "write": false,
+        "from": "shop"
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 {
   "id": "shop-sheets",
   "name": "Shop Sheets",
-  "version": "0.9.1",
+  "version": "0.12.1",
   "description": "Shop drawings on your own title block: job info, a numbered plan and schedule, elevations and sections keyed to the plan, assembly sheets, reports, a PDF named for the job, and a release check.",
   "capabilities": [
     "commands@0.2"
@@ -19,6 +19,7 @@
           "job-info",
           "plan",
           "elevations",
+          "axo",
           "assembly",
           "exploded",
           "sections",
@@ -49,6 +50,7 @@
       "drawing.sheet.add",
       "drawing.sheet.set",
       "model.edges",
+      "model.faces",
       "drawing.view.section",
       "drawing.view.edit",
       "drawing.view.inspect",
@@ -254,6 +256,39 @@
               "title": "Ceiling height",
               "default": "",
               "description": "Above the floor, as 96 or 8'-0\": called out with the gap above the cabinets, flagged VERIFY. Empty: the shop's (shop.json elevations.ceiling), else none."
+            }
+          }
+        }
+      },
+      {
+        "name": "axo",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Axo sheets"
+          },
+          {
+            "kind": "ribbon",
+            "name": "Axo sheets"
+          }
+        ],
+        "input_schema": {
+          "x-solidcraft-icon": "icons/axo.svg",
+          "type": "object",
+          "x-solidcraft-field-order": "declared",
+          "x-solidcraft-preview": false,
+          "properties": {
+            "from": {
+              "type": "string",
+              "title": "Seen from",
+              "enum": [
+                "auto",
+                "right",
+                "left"
+              ],
+              "default": "auto",
+              "description": "Which front corner each run is looked at from. auto: the right, or the left when a corner cabinet ends the run on the right."
             }
           }
         }

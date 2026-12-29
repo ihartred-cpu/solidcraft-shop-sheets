@@ -18,6 +18,8 @@ A [SolidCraft](https://solidcraft.io) plugin that turns [Woodwork](https://githu
 
 It also fills in **Job info**, exports the set as one **PDF** and runs a **Release check**.
 
+The **HW01** hardware report and its CSV count the Woodwork hardware and the parts you buy: everything [SolidParts](https://github.com/defencore/solidparts-plugin) inserted, and anything with Rincomatic in its name (change the words in `shop.json`).
+
 ## Install
 
 1. Take the zip from the releases and install it with **Preferences › Plugins › Install plugin…**.

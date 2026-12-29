@@ -3,6 +3,7 @@
 //! `guest` touches the wasm bindings.
 
 pub mod assembly;
+pub mod bought;
 pub mod elevations;
 pub mod exploded;
 pub mod fmt;

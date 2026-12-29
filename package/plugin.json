@@ -1,7 +1,7 @@
 {
   "id": "shop-sheets",
   "name": "Shop Sheets",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Shop drawings on your own title block: job info, a numbered plan and schedule, elevations and sections keyed to the plan, assembly sheets, reports, a PDF named for the job, and a release check.",
   "capabilities": [
     "commands@0.2"

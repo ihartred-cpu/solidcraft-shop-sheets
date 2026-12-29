@@ -112,6 +112,7 @@ Each report goes on sheets of its own after the drawing's last sheet: letter por
 
 - **Board or panel stock** goes by each part's material: a name with ply, MDF, melamine, particle, TFL, LPL, HPL, laminate, hardboard or veneer core in it is panel stock, any other named material is board stock (solid wood), and a part with no material is panel stock.
 - **Face frames** are the parts of Woodwork's face frame option (`Face frame stile L`, `Face frame rail 1`) and any part named Stile or Mullion; **moldings** are parts named Crown, Molding, Scribe, Shoe, Cove or Light Rail.
+- **Bought parts** that are components are counted on **HW01** (and its CSV) with the Woodwork hardware: everything [SolidParts](https://github.com/defencore/solidparts-plugin) inserted, and anything named for a word in `reports.bought`. A SolidParts assembly counts once. A design with no cabinets still gets the list.
 - **Alike parts are counted together,** with the cabinets each comes from as `3 (2), 4`. A drawer box's parts drop the drawer's number, so every drawer's sides are DRAWER SIDE.
 
 Every report is a JSON definition: a table, columns, sort, grouping, filter, a page per value of a field, paper, and outputs. The plugin's are in `examples/reports/`. To make your own (a door or drawer vendor's order form), copy one into your shop folder as `reports/<TAG>.json` with a tag of its own, change it, and list it in a group in `shop.json`.
@@ -135,7 +136,7 @@ Positions are in mm from the sheet's lower-left corner. Each key is optional.
 | `elevations` | `{"sheet": "ELEVATIONS", "scale": "1:16", "ceiling": ""}` | The sheet's words (its number follows the plan's: a number written here is ignored), the largest scale, and the ceiling height. |
 | `sections` | `{"sheet": "SECTIONS", "scale": "1:8", "smallest": "1:8"}` | The sheet's words, the largest scale, and the smallest before more sheets. |
 | `assembly` | `{"paper": "letter", "margin_mm": 12, "cap_mm": 2.5, "header_cap_mm": 7}` | `letter` or `drawing` paper, the margin (at least 0.4 in), the text height (at least 3/32 in) and the mark's height. |
-| `reports` | none | `panel_materials` and `board_materials` (words that make a material panel or board stock, checked first), `groups` (`[{"name", "reports": [tags]}]`: one named as a plugin group replaces its list, a new one is added), `csv_folder` (`exports`) and `cap_mm` (2.5). |
+| `reports` | none | `panel_materials` and `board_materials` (words that make a material panel or board stock, checked first), `groups` (`[{"name", "reports": [tags]}]`: one named as a plugin group replaces its list, a new one is added), `csv_folder` (`exports`), `bought` (words in a component's name that make it a bought part, default `["Rincomatic"]`) and `cap_mm` (2.5). |
 
 ```json
 "reports": {

@@ -200,20 +200,39 @@ pub fn reports(params: &Value, shop: &Shop, run: &mut Run) -> Result<Value, Stri
         "selected" => run("selection.get", json!({"detail": false}))?,
         _ => Value::Null,
     };
-    let l = crate::plan::read(run)?;
+    // a design of bought parts alone (no Woodwork cabinets) still has a hardware list
+    let hardware = defs.iter().any(|r| r.table == "hardware");
+    let (l, no_cabinets) = match crate::plan::read(run) {
+        Ok(l) => (l, None),
+        Err(e) if hardware && e.starts_with("no Woodwork cabinets") => (crate::plan::layout(Vec::new(), None), Some(e)),
+        Err(e) => return Err(e),
+    };
+    let bought = match hardware {
+        true => Some(crate::bought::read(&l, shop, run)?),
+        false => None,
+    };
+    if let (Some(e), true) = (no_cabinets, bought.as_ref().is_none_or(|b| b.counts.is_empty())) {
+        return Err(e);
+    }
     let picked: Option<Vec<i64>> = match which {
         "selected" => Some(crate::assembly::chosen(&l, "selected", &selection)?.iter().map(|&i| l.numbers[i] as i64).collect()),
         _ => None,
     };
     let drawing = crate::sheet::open_drawing(run)?;
-    let data = Data::build(&l, shop, &drawing["properties"], &l.hardware_bodies);
+    let mut data = Data::build(&l, shop, &drawing["properties"], &l.hardware_bodies);
+    if let Some(b) = &bought {
+        crate::bought::add(&mut data, &l, &b.counts, picked.is_some());
+        if b.unread > 0 {
+            problems.push(format!("{} components were not checked for SolidParts parts (too many for one run): the hardware list may be short", b.unread));
+        }
+    }
     let job = drawing["properties"]["project"].as_str().unwrap_or_default().to_string();
     let sheets = drawing["sheets"].as_array().cloned().unwrap_or_default();
     let exists = |name: &str| sheets.iter().any(|s| s["name"] == name);
     // reports always go on sheets of their own, after the last: a template's first sheet holds
     // its title block's notes even with no view on it
     let folder = shop.reports["csv_folder"].as_str().unwrap_or("exports").trim_end_matches(['/', '\\']).to_string();
-    let mut calls = 12 + l.cabinets.len() * 2 + defs.len();
+    let mut calls = 12 + l.cabinets.len() * 2 + defs.len() + bought.as_ref().map_or(0, |b| b.reads + 1);
     let mut done = Vec::new();
     let mut skipped = Vec::new();
     let mut left_out = Vec::new();
